@@ -1,0 +1,341 @@
+openapi: 3.0.3
+info:
+  title: FlopBox plateform
+  description: API for managing users and their FTP servers
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+
+paths:
+  /users:
+    post:
+      summary: Add a new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserModel'
+      responses:
+        '200':
+          description: User successfully added
+        '500':
+          description: Failed to add user
+    get:
+      summary: Get all usernames
+      responses:
+        '200':
+          description: List of usernames
+          content:
+            application/json:
+              schema:
+                type: string
+
+  /users/delete:
+    post:
+      summary: Delete a user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserModel'
+      responses:
+        '200':
+          description: User successfully deleted
+        '500':
+          description: Failed to delete user
+
+  /{username}/ftp:
+    get:
+      summary: Get all FTP servers for a user
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of FTP server aliases
+          content:
+            application/json:
+              schema:
+                type: string
+    post:
+      summary: Add a new FTP server
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FTPModel'
+      responses:
+        '200':
+          description: FTP server added
+        '500':
+          description: Failed to add FTP server
+
+  /{username}/ftp/{alias}:
+    get:
+      summary: Get FTP tree
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: alias
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: passwordFB
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: usernameFTP
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: passwordFTP
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: FTP tree structure
+        '500':
+          description: Failed to get FTP tree
+
+    delete:
+      summary: Delete an FTP server
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: alias
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: passwordFB
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: FTP server deleted
+        '500':
+          description: Failed to delete FTP server
+
+  /{username}/ftp/{alias}/modify:
+    patch:
+      summary: Modify an FTP server
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: alias
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: passwordFB
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: alias
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: newHost
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: newPort
+          in: header
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: FTP server modified
+        '500':
+          description: Failed to modify FTP server
+
+  /{username}/ftp/{alias}/dl/{path}:
+    get:
+      summary: Download a file from FTP server
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: alias
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: path
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: passwordFB
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: usernameFTP
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: passwordFTP
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: File downloaded
+        '500':
+          description: Failed to download
+
+  /{username}/ftp/{alias}/upl/:
+    post:
+      summary: Upload a file to FTP server
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: alias
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: passwordFB
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: usernameFTP
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: passwordFTP
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: remoteFilePath
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: File uploaded
+        '500':
+          description: Failed to upload
+
+  /{username}/ftp/{alias}/mkdir/{path}:
+    post:
+      summary: Create a directory on the FTP server
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: alias
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: path
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: passwordFB
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: usernameFTP
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: passwordFTP
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Directory created
+        '500':
+          description: Failed to create directory
+
+components:
+  schemas:
+    UserModel:
+      type: object
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+      required:
+        - username
+        - password
+
+    FTPModel:
+      type: object
+      properties:
+        username:
+          type: string
+        alias:
+          type: string
+        host:
+          type: string
+        port:
+          type: integer
+      required:
+        - username
+        - alias
+        - host
+        - port

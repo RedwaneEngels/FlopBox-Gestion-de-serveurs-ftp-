@@ -1,0 +1,21 @@
+curl.exe http://localhost:8080/users  
+ 
+curl.exe http://localhost:8080/users -X POST -H "Content-type: application/json" -d '{\"username\" : \"bob\", \"password\" : \"1234\"}'
+
+curl.exe http://localhost:8080/bob/ftp  
+
+curl.exe http://localhost:8080/bob/ftp -X POST -H "Content-type: application/json" -d '{\"username\" : \"bob\", \"alias\" : \"local\", \"host\" : \"127.0.0.1\", \"port\" : \"2121\"}'
+
+curl.exe http://localhost:8080/bob/ftp/local -H "passwordFB: 1234" -H "usernameFTP: bob" -H "passwordFTP: sesame"
+
+ curl.exe http://localhost:8080/bob/ftp/local/dl/dir_a -H "passwordFB: 1234" -H "usernameFTP: bob" -H "passwordFTP: sesame"
+
+ curl.exe -X POST http://localhost:8080/bob/ftp/local/upl -H "passwordFB: 1234" -H "usernameFTP: bob" -H "passwordFTP: sesame" -H "remoteFilePath: ./dir_a/stonk.jpg" -F "file=@./stonk.jpg"
+
+ curl.exe -X POST http://localhost:8080/bob/ftp/local/mkdir/dir_d -H "passwordFB: 1234" -H "usernameFTP: bob" -H "passwordFTP: sesame"
+
+curl.exe -X PATCH http://localhost:8080/bob/ftp/local/modify -H "passwordFB: 1234" -H "newAlias: l" -H "newHost: l" -H "newPort: 12"
+
+curl.exe -X DELETE http://localhost:8080/bob/ftp/l -H "passwordFB: 1234"
+
+curl.exe  -X POST http://localhost:8080/users/delete -X POST -H "Content-type: application/json" -d '{\"username\" : \"bob\", \"password\" : \"1234\"}'

@@ -1,0 +1,27 @@
+@startuml
+
+entity users {
+    username : TEXT <<PKEY>>
+    password : TEXT
+}
+
+entity ftp {
+    fpt_id : INT <<PKEY>>
+    host : TEXT
+    port : INT 
+}
+
+note left : (host, port) unique
+
+entity user_ftp {
+    + username : TEXT <<PKEY, FKEY>>
+    + ftp_id : INT <<PKEY, FKEY>>
+    + alias : TEXT
+}
+
+note left : (username, alias) unique
+
+users "1" -- "*" user_ftp 
+ftp "1" -- "*" user_ftp 
+
+@enduml

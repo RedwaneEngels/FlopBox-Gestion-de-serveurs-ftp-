@@ -1,0 +1,162 @@
+@startuml
+
+class main.Main {
+	+{static}base_url : final String  
+	+{static} getBinder() : AbstractBinder
+	+{static} startServer() : HttpServer
+	+{static} main(args : String[])
+}
+
+note "Register each exception mapper in a ResourceConfig" as N1 
+note "Register in a AbstractBinder" as N2
+
+main.Main -- N1
+N1 --> jakarta.ws.rs.ext.ExceptionMapper
+
+class database.Database {
+	- url : String
+	-{static} connection : Connection
+	-{static} instance : Database
+	- DataBase()
+	- initDatabase()
+	+{static} getInstance() : Database
+	+ executePreparedRequest(request : String, value1 : String, value2 : String) : boolean
+	+ getSelectResult(request : String, params : Object[]) : List<String>
+}
+
+class jakarta.ws.rs.ext.ExceptionMapper<E> {
+	+ Response toResponse(exception : <E>)
+}
+
+jakarta.ws.rs.ext.ExceptionMapper <|.. exceptionmapper.AuthenticationExceptionMapper
+jakarta.ws.rs.ext.ExceptionMapper <|.. exceptionmapper.IllegalAccessExceptionMapper
+jakarta.ws.rs.ext.ExceptionMapper <|.. exceptionmapper.IOExceptionMapper
+jakarta.ws.rs.ext.ExceptionMapper <|.. exceptionmapper.NotFoundExceptionMapper
+jakarta.ws.rs.ext.ExceptionMapper <|.. exceptionmapper.SQLExceptionMapper
+exceptionmapper.AuthenticationExceptionMapper --> exceptionmapper.exception.AuthenticationException
+
+class models.FTPModel {
+	- username : String 
+	- alias : String 
+	- host : String 
+	- port : int
+}
+
+class models.FTPRequestModel {
+	- usernameFTP : String 
+	- passwordFTP : String
+}
+
+class models.UserModel {
+	# username : String 
+	# password : String 
+}
+
+models.UserModel <|- models.FTPRequestModel
+
+class repository.FTPRepository {
+	- conn : Connection
+	- {static} db : Database
+	+ getFTPIDFromQuery(request : String, params : Object[]) : int
+	+ getElementInTableWithID(request : String, id : int) : Object
+	+ getHostAndPort(alias : String, username : String) : Map<String, Object>
+	+ getParamsDependOnHostAndPort(oldPort : int, newPort : int, oldHost : String, newHost : String) : Object[]
+	+ addFTPServer(ftp : FTPModel) : boolean
+	+ getAllFTPServer(username : String) : List<String>
+	+ deleteFTPServer(alias : String, username : String) : boolean 
+	+ modifyAlias(alias : String, username : String, newAlias : String) : boolean
+	+ modifyPortAndHost(alias : String, username : String, newPort : int, newHost : String) : boolean
+	+ changeIDInUserFTPTable(id : int, alias : String, username : String) : boolean
+	+ verifyPortsAndHostsAndInsertIntoFTPTble(oldPort : int, newPort : int, oldHost : String, newHost : String) : boolean
+ 	+ insertIntoFtpTbl(host : String, port : int) : boolean 
+ 	+ insertIntoUserFtpTbl(username : String, ftpId : int, alias : String) : boolean 
+ 	+ isInFtpTable(host : String, port : int) : boolean 
+ 	+ checkAuthentication(username : string, password : String) : boolean
+} 
+
+class service.FTPService {
+	- ftpRepo : FTPRepository
+	+ addFTPServer(ftp : FTPModel) : boolean
+	+ deleteFTPServer(alias : String, username : String) : boolean
+	+ modifyFTPServer(alias : String, ftpModel : FTPModel) : boolean
+	+ getAllFTPServer(username : String) : List<String>
+	+ getFTPTree(alias : String, username : String, usernameFTP : String, passwordFTP : String) : StringBuilder
+	+ download(alias : String, user : FTPRequestModel, remotePath : String) : boolean 
+	+ downloadDirectoryToZip(ftpClient : FTPClient, localPath : String, remotePath : String, zipOut : ZipOutputStream) : boolean
+	+ downloadSingleFile(localFilePath : String, remoteFileParh : String, ftpClient : FTPClient) : boolean
+	+downloadFileInZip(ftpClient : FTPClient, remoteFilePath : String, localFilePath : String, zipOut ZipOutputStream) : boolean
+	+ uploadFile(alias : String, user : FTPRequestModel, fileInputStream : InpuStream, remotePath : String) : boolean
+	+ createTreeStructure(ftpClient : FTPClient, path : String, level : int, treeStructure : StringBuilder, visitedPath : List<String>)
+	+ getFTPConnection(alias : String, username : String, usernameFTP : String, passwordFTP : String) : FTPClient
+	+ getDownloadFolderPath() : String 
+	+ getLastPathSegment(path : String) : String 
+	+ mkdir(alias : String, user : FTPRequestModel, path : String) : boolean 
+	+ checkAuthentication(username : String, password : String) : boolean 
+}
+
+class resource.FTPResource {
+	- ftpService : FTPService 
+	- encoding : final String
+	+ getAllFTPServers(username : String) : Response
+	+ addFTPServer(ftp : FTPModel) : Response
+	+ deleFTPServer(alias : String, username : String, passwordFB : String) : Response 
+	+ modifyFTPServer(alias : String, username : String, passwordFB : String, newAlias : String, newHost : String, newPort : int) : Response
+	+ getFTPTree(username : String, alias : String, passwordFB : String, usernameFTP : String, passwordFTP : String) : Response 
+	+ download(username : String, alias : String, passwordFB : String, usernameFTP : String, passwordFTP : String, path : String) : Response
+	+ uploadFile(username : String, alias : String, path : String, passwordFB : String, usernameFTP : String, passwordFTP : String, remotePath : String, fileInputStream : InputStream) : Response
+	+ mkdir(username : String, alias : String, path : String, passwordFB : String, usernameFTP : String, passwordFTP : String) : Response
+}
+
+note "inject" as inject1 
+note "inject" as inject2
+ 
+resource.FTPResource -- inject1
+inject1 --> service.FTPService
+
+service.FTPService -- inject2
+inject2 --> repository.FTPRepository
+
+class repository.UserRepository {
+	- conn : Connection
+	- {static} db : Database
+	+ deleteUser(user : UserModel) : boolean
+	+ addUser(user : UserModel) : boolean
+	+ executePreparedRequestAndGetResponse(request : String, user : UserModel) : boolean
+	+ getUsernames() : List<String>
+}
+
+class service.UserService {
+	userRepository : UserRepository
+	+ deleteUser(user : UserModel) : boolean
+	+ addUser(user : UserModel) : boolean
+	+ getUsernames() : List<String>
+}
+
+class resource.UserResource {
+	+ addUser(user : UserModel) : Responsee
+	+ deleteUser(user : UserModel) : Response
+	+ getUsernames() : Response
+}
+ 
+resource.UserResource -- inject1
+inject1 --> service.UserService
+
+service.UserService -- inject2
+inject2 --> repository.UserRepository
+
+note "call" as call 
+
+repository.UserRepository -- call
+repository.FTPRepository -- call
+call --> database.Database
+
+note "use" as use
+
+models <-- use
+use -- resource.UserResource
+use -- resource.FTPResource
+
+main.Main -- N2
+N2 --> resource
+
+@enduml
