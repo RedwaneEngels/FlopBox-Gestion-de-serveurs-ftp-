@@ -31,8 +31,8 @@ import org.apache.hc.client5.http.entity.mime.MultipartEntityBuilder;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
 import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
+import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.core5.http.HttpEntity;
-import org.apache.hc.core5.http.ClassicHttpRequest;
 
 import watcher.Watcher;
 
@@ -225,17 +225,20 @@ public class Client {
     public void uploadFile(String alias, 
     					   Supplier<? extends InputStream> streamSupplier, 
     					   String remotePath) throws IOException {
+    	remotePath = remotePath.replace("\\", "/");
     	try (CloseableHttpClient httpClient = HttpClientBuilder.create().build()) {
     		HttpPost request = new HttpPost(this.path + alias + "/upl");
             request.addHeader("passwordFB", this.password);
             request.addHeader("usernameFTP", ftpList.get(alias)[0]);
             request.addHeader("passwordFTP", ftpList.get(alias)[1]);
+            request.addHeader("remoteFilePath", remotePath);
 
             HttpEntity requestEntity = MultipartEntityBuilder.create()
-                    .addBinaryBody("file", streamSupplier.get().readAllBytes())
+                    .addBinaryBody("file", streamSupplier.get(), ContentType.DEFAULT_BINARY, remotePath)
                     .build();
             request.setEntity(requestEntity);
-            try(CloseableHttpResponse response = httpClient.execute(request)) {
+            try(@SuppressWarnings("deprecation")
+			CloseableHttpResponse response = httpClient.execute(request)) {
             	 System.out.println(response.getCode());
             }
     	}

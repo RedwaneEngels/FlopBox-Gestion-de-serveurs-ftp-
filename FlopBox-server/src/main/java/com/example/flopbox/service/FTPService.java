@@ -109,7 +109,6 @@ public class FTPService {
 		FTPClient ftpClient = this.getFTPConnection(alias, user.getUsername(), user.getUsernameFTP(), user.getPasswordFTP());
 		FTPFile[] files = ftpClient.listFiles(remotePath);
 		try {
-			System.out.println(files.length);
 			if ( !ftpClient.changeWorkingDirectory(remotePath) ) {
 				if (files.length == 1 && files[0].isFile()) {
 					return this.downloadSingleFile(this.getDownloadFolderPath() + this.getLastPathSegment(remotePath)
@@ -200,7 +199,6 @@ public class FTPService {
 	public boolean downloadFileInZip(FTPClient ftpClient, String remoteFilePath, String localFilePath, ZipOutputStream zipOut) throws IOException {
 		InputStream inputStream = ftpClient.retrieveFileStream(remoteFilePath);
 		if (inputStream == null) throw new IOException("Impossible to get the file FTP : " + remoteFilePath);
-		System.out.println(remoteFilePath);
 		zipOut.putNextEntry(new ZipEntry(localFilePath.replace("\\", "/")));
         byte[] buffer = new byte[4096];
         int bytesRead;
@@ -225,6 +223,7 @@ public class FTPService {
 	public boolean uploadFile(String alias, FTPRequestModel user, InputStream fileInputStream, String remotePath) throws IOException, SQLException {
 		FTPClient ftpClient = this.getFTPConnection(alias, user.getUsername(), user.getUsernameFTP(), user.getPasswordFTP());
 		try {
+			System.out.println(remotePath);
 			String remoteDirectory = (remotePath != null) ? remotePath.substring(0, remotePath.lastIndexOf('/')) : null ;
 			if (remoteDirectory == null && !ftpClient.changeWorkingDirectory(remoteDirectory)) {
 				ftpClient.makeDirectory(remoteDirectory); 
