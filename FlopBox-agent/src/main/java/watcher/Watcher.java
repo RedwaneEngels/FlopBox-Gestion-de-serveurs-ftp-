@@ -1,9 +1,7 @@
 package watcher;
 
-import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URISyntaxException;
@@ -11,34 +9,47 @@ import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.WatchService;
-import java.util.function.Supplier;
-import java.util.stream.Stream;
 import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.WatchEvent;
 import java.nio.file.WatchKey;
+import java.nio.file.WatchService;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import client.Client;
 
-public class Watcher {
+public class Watcher extends Thread{
 	
-	private Client c;
-	private String alias;
-	private WatchService watchService; 
+	private final Client c;
+	private final String alias;
+	private final Path rootPath;
+	private final WatchService watchService; 
+	private final Map<WatchKey, Path> keyDirMap; 
+	private final int id;
 	
-	public Watcher(Client client, String alias) throws IOException {
+	public Watcher(Client client, String alias, int id) throws IOException {
 		this.c = client;
 		this.alias = alias;
-		this.initWatchService();
+		this.rootPath = Paths.get("data", alias);
+		this.watchService = FileSystems.getDefault().newWatchService();
+		this.keyDirMap = new HashMap<>();
+		this.id = id;
+		this.registerAllDirectory(this.rootPath);
 	}
 	
-	public void initWatchService() throws IOException {
-		this.watchService = FileSystems.getDefault().newWatchService();
-		try (Stream<Path> paths = Files.walk(Paths.get(this.alias))) {
+	/**
+	 * register all direcoties of the local repository.
+	 * @param start 
+	 * @throws IOException
+	 */
+	public void registerAllDirectory(Path start) throws IOException {
+		try (Stream<Path> paths = Files.walk(start)) {
 			paths.filter(Files::isDirectory)
 			.forEach(path -> {
 				try {
-					path.register(watchService, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_DELETE, StandardWatchEventKinds.ENTRY_MODIFY);
+					this.registerSingleDirectory(start);
 				} catch (IOException e) {
 					System.out.println("IOException for : " + path + "\n" + e.getMessage());
 				}
@@ -46,46 +57,95 @@ public class Watcher {
 		}
 	}
 	
-	public void watch() throws InterruptedException {
+	public void registerSingleDirectory(Path dir) throws IOException {
+		WatchKey key = dir.register(this.watchService, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_DELETE, StandardWatchEventKinds.ENTRY_MODIFY);
+		this.keyDirMap.put(key, dir);
+	}
+	
+	/**
+	 * Montoring the local repository
+	 * @throws InterruptedException
+	 * @throws URISyntaxException
+	 * @throws IOException
+	 */
+	public void watch() throws URISyntaxException, IOException, InterruptedException {
 		while (true) {
 			WatchKey key = this.watchService.take();
-			for (WatchEvent<?> event : key.pollEvents()) {
-                WatchEvent.Kind<?> kind = event.kind();
-                Path fileName = (Path) event.context();
-                if (kind == StandardWatchEventKinds.ENTRY_CREATE) {
-                	
-                }
-                else if (kind == StandardWatchEventKinds.ENTRY_DELETE) {
-                	
-                } else if (kind == StandardWatchEventKinds.ENTRY_MODIFY) {
-                	
-                }
-            }
+			Path dir = keyDirMap.get(key);
+			if (dir != null) {
+				this.handleWatchEvent(key, dir);
+			}
             if (!key.reset()) {
-                break; 
+            	this.keyDirMap.remove(key);
+                if (this.keyDirMap.isEmpty()) break;
             }
 		}
 	}
 	
-	public void createResource(Path path) throws URISyntaxException, IOException, InterruptedException {
-		if (Files.isDirectory(path)) {
-//			this.c.mkdir(); TODO 
+	/**
+	 * handle event of a watchkey and trigger action corresponding. 
+	 * ENTRY_CREATE || ENTRY_MODIFY -> create resource 
+	 * ENTRY_DELET -> delete resource
+	 * @param key
+	 * @param dir
+	 * @throws URISyntaxException
+	 * @throws IOException
+	 * @throws InterruptedException
+	 */
+	public void handleWatchEvent(WatchKey key, Path dir) throws URISyntaxException, IOException, InterruptedException {
+		for (WatchEvent<?> event : key.pollEvents()) {
+            WatchEvent.Kind<?> kind = event.kind();
+            Path resourceLocalPath = dir.resolve((Path) event.context());
+            Path resourceFTPPath = this.rootPath.relativize(resourceLocalPath);
+            if (kind == StandardWatchEventKinds.ENTRY_CREATE || kind == StandardWatchEventKinds.ENTRY_MODIFY) {
+            	this.createResource(resourceLocalPath, resourceFTPPath);
+            }
+            else if (kind == StandardWatchEventKinds.ENTRY_DELETE) {
+            	
+            } 
+        }
+	}
+	
+	/**
+	 * Tell to the client to send a request to create a new resource.
+	 * @param path
+	 * @param resourceFTPPath 
+	 * @throws URISyntaxException
+	 * @throws IOException
+	 * @throws InterruptedException
+	 */
+	public void createResource(Path resourceLocalPath, Path resourceFTPPath) throws URISyntaxException, IOException, InterruptedException {
+		System.out.println("file " + resourceFTPPath);
+		if (Files.isDirectory(resourceLocalPath)) {
+			System.out.println("directory " + resourceFTPPath);
+			this.c.mkdir(this.alias, resourceFTPPath.toString()); 
+			this.registerSingleDirectory(resourceLocalPath);
 		}
-		else if (Files.isRegularFile(path)) {
-			this.c.uploadFile(alias, this.getStreamSupplierFromPath(path), path.toString());
+		else if (Files.isRegularFile(resourceLocalPath)) {
+			System.out.println("upload file " + resourceFTPPath);
+			this.c.uploadFile(this.alias, this.getStreamSupplierFromPath(resourceLocalPath), resourceFTPPath.toString());
 		}
 	}
 	
 	public Supplier<? extends InputStream> getStreamSupplierFromPath(Path path) {
-		Supplier<InputStream> streamSupplier = () -> {
+		return () -> {
 		    try {
-		        return new FileInputStream(new File(path.toString()));
+		        return new FileInputStream(path.toFile());
 		    } catch (FileNotFoundException e) {
-		        System.out.println("FIleNotFoundException for the watcher of " + this.alias + " with " + path);
-		        return null;
+		        System.out.println("FileNotFoundException for the watcher of " + this.alias + " with " + path);
+		        return InputStream.nullInputStream();
 		    }
 		};
-		return streamSupplier;
+	}
+	
+	@Override
+	public void run() {
+		try {
+			this.watch();
+			this.c.removeWatcher(this.id);
+		} catch (URISyntaxException | IOException | InterruptedException e) {
+			System.out.println(e.getMessage());
+		}
 	}
 	
 	

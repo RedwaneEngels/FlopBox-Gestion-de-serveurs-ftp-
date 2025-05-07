@@ -13,15 +13,28 @@ import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.function.Supplier;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+
+import org.apache.hc.client5.http.classic.methods.HttpPost;
+import org.apache.hc.client5.http.entity.mime.MultipartEntityBuilder;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
+import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
+import org.apache.hc.core5.http.ContentType;
+import org.apache.hc.core5.http.HttpEntity;
+
+import watcher.Watcher;
 
 public class Client {
 
@@ -31,18 +44,16 @@ public class Client {
     // The url of the flopBox proxy
     private String path;
     private Map<String, String[]> ftpList;
+    private List<Watcher> watchers;
 
 
     public Client(String url,String username,String password){
         this.username = username;
         this.password = password;
         this.path = url+"/" + this.username + "/ftp/";
-        setup();
+        this.watchers = new ArrayList<>();
+        this.client = HttpClient.newHttpClient();
 
-    }
-
-    public void setup(){
-        client = HttpClient.newHttpClient();
     }
     
     public void setFTPList(Map<String, String[]> ftpList) {
@@ -50,24 +61,40 @@ public class Client {
     }
     
     /**
-     * For each alias registered, copy the files tree for the ftp server corresponding
+     * For each alias registered, copy the files tree for the ftp server corresponding and create a watcher as a thread 
+     * to monitor files.
      * @throws URISyntaxException
      * @throws IOException
      * @throws InterruptedException
      */
     public void copyFTP() throws URISyntaxException, IOException, InterruptedException {
+    	int id = 0;
         for(Entry<String, String[]> alias : ftpList.entrySet()){
-        	this.createDirAlias(alias.getKey());
+        	this.createDirAliasOrReplaceExisting(alias.getKey());
         	this.download(alias.getKey(), "/%2F");
+        	Watcher w = new Watcher(this, alias.getKey(), id++);
+        	this.watchers.add(w);
+        	w.start();
         }
+    }
+    
+    /**
+     * Join the the thread watcher and remove from the watcher list.
+     * @param id
+     * @throws InterruptedException
+     */
+    public void removeWatcher(int id) throws InterruptedException {
+    	Watcher w = this.watchers.get(id);
+    	w.join();
+    	this.watchers.remove(id);
     }
     
     
     /**
-     * Create a directory in the data directory for the alias
+     * Create or replace existing a directory in the data directory for the alias
      * @param alias
      */
-    public void createDirAlias(String alias) {
+    public void createDirAliasOrReplaceExisting(String alias) {
     	File dir = new File("data/" + alias);
     	if (dir.mkdirs()) {
     	    System.out.println("directory " + alias + " created");
@@ -115,15 +142,16 @@ public class Client {
     		ZipEntry entry;
         	if (!resourceName.substring(0, resourceName.length() - 4).equals("")) {
         		File dir = new File(dst);
-        		if(!dir.exists()) {
-        			dir.mkdir();
+        		if(dir.exists()) {
+        			this.deleteRecursively(dir.toPath());
         		}
+        		dir.mkdir();
         	}
         	while ((entry = zis.getNextEntry()) != null) {
                 this.writeDataFromZip(entry, zis, dst);
         	}
     	}
-    	pathResource.toFile().delete();
+    	if (!pathResource.toFile().delete()) System.out.println("Warning! The zip " + pathResource + " is still present");
     }
     
     /**
@@ -152,6 +180,23 @@ public class Client {
             }
         }
     }
+    
+    
+    /**
+     * delete recursively a directory and his files.
+     * @param path
+     * @throws IOException
+     */
+    private void deleteRecursively(Path path) throws IOException {
+        if (Files.isDirectory(path)) {
+            try (DirectoryStream<Path> entries = Files.newDirectoryStream(path)) {
+                for (Path entry : entries) {
+                    deleteRecursively(entry);
+                }
+            }
+        }
+        Files.delete(path);
+    }
 
 //    public List<Map<String, Object>> getContentMainDirectory(String alias, String username, String password)throws URISyntaxException, IOException, InterruptedException{
 //        HttpRequest request = HttpRequest.newBuilder()
@@ -179,18 +224,35 @@ public class Client {
 
     public void uploadFile(String alias, 
     					   Supplier<? extends InputStream> streamSupplier, 
-    					   String remotePath) throws URISyntaxException, IOException, InterruptedException {
-    	HttpRequest request = HttpRequest.newBuilder()
-    			.uri(new URI(this.path + alias + "/upl"))
-    			.header("passwordFB", this.password)
-                .header("usernameFTP", ftpList.get(alias)[0])
-                .header("passwordFTP", ftpList.get(alias)[1])
-                .header("remoteFilePath", remotePath)
-    			.POST(HttpRequest.BodyPublishers.ofInputStream(streamSupplier))
-    			.build();
-        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-        System.out.println(response.statusCode());
-        System.out.println(response.body()); 
+    					   String remotePath) throws IOException {
+    	remotePath = remotePath.replace("\\", "/");
+    	try (CloseableHttpClient httpClient = HttpClientBuilder.create().build()) {
+    		HttpPost request = new HttpPost(this.path + alias + "/upl");
+            request.addHeader("passwordFB", this.password);
+            request.addHeader("usernameFTP", ftpList.get(alias)[0]);
+            request.addHeader("passwordFTP", ftpList.get(alias)[1]);
+            request.addHeader("remoteFilePath", remotePath);
+
+            HttpEntity requestEntity = MultipartEntityBuilder.create()
+                    .addBinaryBody("file", streamSupplier.get(), ContentType.DEFAULT_BINARY, remotePath)
+                    .build();
+            request.setEntity(requestEntity);
+            try(@SuppressWarnings("deprecation")
+			CloseableHttpResponse response = httpClient.execute(request)) {
+            	 System.out.println(response.getCode());
+            }
+    	}
+//    	HttpRequest request = HttpRequest.newBuilder()
+//    			.uri(new URI(this.path + alias + "/upl"))
+//    			.header("passwordFB", this.password)
+//                .header("usernameFTP", ftpList.get(alias)[0])
+//                .header("passwordFTP", ftpList.get(alias)[1])
+//                .header("remoteFilePath", remotePath)
+//    			.POST(HttpRequest.BodyPublishers.ofInputStream(streamSupplier))
+//    			.build();
+//        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+//        System.out.println(response.statusCode());
+//        System.out.println(response.body()); 
     }
     
     /**
@@ -228,9 +290,24 @@ public class Client {
             System.out.println("Response body: " + response.body());
         }
     }
+    
+    public void mkdir(String alias, String dir) throws URISyntaxException, IOException, InterruptedException {
+    	HttpRequest request = HttpRequest.newBuilder()
+                .uri(new URI(this.path + alias + "/mkdir/" + dir))
+                .header("passwordFB", this.password)
+                .header("usernameFTP", ftpList.get(alias)[0])
+                .header("passwordFTP", ftpList.get(alias)[1])
+                .GET()
+                .build();
+    	HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+    	if (response.statusCode() == 200) {
+    		System.out.println("Directory created succesfully: " + dir);
+    	}
+    }
 
     
-    public void run() {
+    public void run() throws URISyntaxException, IOException, InterruptedException {
+    	this.copyFTP();
     	while (true) {
     		
     	}
