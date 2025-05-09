@@ -293,11 +293,11 @@ public class Client {
     
     public void mkdir(String alias, String dir) throws URISyntaxException, IOException, InterruptedException {
     	HttpRequest request = HttpRequest.newBuilder()
-                .uri(new URI(this.path + alias + "/mkdir/" + dir))
+                .uri(new URI(this.path + alias + "/mkdir/" + dir.replace("\\", "/")))
                 .header("passwordFB", this.password)
                 .header("usernameFTP", ftpList.get(alias)[0])
                 .header("passwordFTP", ftpList.get(alias)[1])
-                .GET()
+                .POST(HttpRequest.BodyPublishers.noBody())
                 .build();
     	HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
     	if (response.statusCode() == 200) {

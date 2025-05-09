@@ -115,16 +115,17 @@ public class Watcher extends Thread{
 	 * @throws InterruptedException
 	 */
 	public void createResource(Path resourceLocalPath, Path resourceFTPPath) throws URISyntaxException, IOException, InterruptedException {
-		System.out.println("file " + resourceFTPPath);
 		if (Files.isDirectory(resourceLocalPath)) {
-			System.out.println("directory " + resourceFTPPath);
 			this.c.mkdir(this.alias, resourceFTPPath.toString()); 
 			this.registerSingleDirectory(resourceLocalPath);
 		}
 		else if (Files.isRegularFile(resourceLocalPath)) {
-			System.out.println("upload file " + resourceFTPPath);
 			this.c.uploadFile(this.alias, this.getStreamSupplierFromPath(resourceLocalPath), resourceFTPPath.toString());
 		}
+	}
+	
+	public void deleteResource(Path resourceLocal, Path resourceFTPPath) {
+		
 	}
 	
 	public Supplier<? extends InputStream> getStreamSupplierFromPath(Path path) {

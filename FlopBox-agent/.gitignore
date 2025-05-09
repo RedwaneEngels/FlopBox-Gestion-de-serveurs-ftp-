@@ -1,10 +1,13 @@
+/data/
 /target/
+!data/.gitkeep
 /bin/
 .classpath
 .project
 .settings
 *.db
 *.asciidoctorconfig.adoc
+
 
 ### Java ###
 # Compiled class file

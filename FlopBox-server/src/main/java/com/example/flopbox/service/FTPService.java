@@ -223,7 +223,6 @@ public class FTPService {
 	public boolean uploadFile(String alias, FTPRequestModel user, InputStream fileInputStream, String remotePath) throws IOException, SQLException {
 		FTPClient ftpClient = this.getFTPConnection(alias, user.getUsername(), user.getUsernameFTP(), user.getPasswordFTP());
 		try {
-			System.out.println(remotePath);
 			String remoteDirectory = (remotePath != null) ? remotePath.substring(0, remotePath.lastIndexOf('/')) : null ;
 			if (remoteDirectory == null && !ftpClient.changeWorkingDirectory(remoteDirectory)) {
 				ftpClient.makeDirectory(remoteDirectory); 
@@ -333,7 +332,7 @@ public class FTPService {
      */
 	public boolean mkdir(String alias, FTPRequestModel user, String path) throws IOException, SQLException {
 		FTPClient ftpClient = this.getFTPConnection(alias, user.getUsername(), user.getUsernameFTP(), user.getPasswordFTP());
-		return ftpClient.makeDirectory(path);
+		return ftpClient.makeDirectory(path.replace("\\", "/"));
 	}
 	
 	public boolean checkAuthentication(String username, String password) throws SQLException, AuthenticationException {
@@ -344,4 +343,50 @@ public class FTPService {
 		return true;
 	}
 
+
+	/**
+	 * Delete a resource by checking if the resource is a directory of if it's a file. If the resource is a file so the
+	 * methode remove recursively the content of the directory.  
+	 * @param alias
+	 * @param user
+	 * @param remotePath
+	 * @return
+	 * @throws IOException
+	 * @throws SQLException
+	 */
+	public boolean deleteResource(String alias, FTPRequestModel user, String remotePath) throws IOException, SQLException {
+		FTPClient ftpClient = this.getFTPConnection(alias, user.getUsername(), user.getUsernameFTP(), user.getPasswordFTP());
+		try {
+			String currentDir = ftpClient.printWorkingDirectory();
+			if (ftpClient.changeWorkingDirectory(remotePath)) {
+				return ftpClient.changeWorkingDirectory(currentDir) && this.deleteDirectoryRecursive(ftpClient, remotePath) && ftpClient.removeDirectory(remotePath);
+			}
+			return ftpClient.deleteFile(remotePath);
+		} finally {
+			ftpClient.logout();
+			ftpClient.disconnect();
+		}
+	}
+	
+	/**
+	 * remove recursively the content of the directory dirPath
+	 * @param ftpClient
+	 * @param dirPath
+	 * @return
+	 * @throws IOException
+	 */
+    public boolean deleteDirectoryRecursive(FTPClient ftpClient, String dirPath) throws IOException {
+        FTPFile[] files = ftpClient.listFiles(dirPath);
+        for (FTPFile file : files) {
+            String fullPath = dirPath + "/" + file.getName();
+            if (file.isDirectory()) {
+                return deleteDirectoryRecursive(ftpClient, fullPath) && ftpClient.removeDirectory(fullPath); 
+            } else {
+                if (!ftpClient.deleteFile(fullPath)) return false; 
+            }
+        }
+        return true;
+    }
 }
+
+

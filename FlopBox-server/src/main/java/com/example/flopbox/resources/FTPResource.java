@@ -202,5 +202,29 @@ public class FTPResource {
 					.build();
 		}
 	}
-
+	
+	@DELETE
+	@Path("/{alias}/del/{path: .+}")
+	@Produces(MediaType.APPLICATION_JSON) 
+	public Response deleteResource(
+			@PathParam("username") String username,
+			@PathParam("alias") String alias,
+			@PathParam("path") String path,
+			@HeaderParam("passwordFB") String passwordFB,
+			@HeaderParam("usernameFTP") String usernameFTP,
+			@HeaderParam("passwordFTP") String passwordFTP) throws SQLException, AuthenticationException, IOException {
+		this.ftpService.checkAuthentication(username, passwordFB);
+		path = URLDecoder.decode(path, ENCODING);
+		FTPRequestModel user = new FTPRequestModel(username, passwordFB, usernameFTP, passwordFTP);
+		if (this.ftpService.deleteResource(alias, user, path)) {
+			return Response.ok("resource : " + path + " deleted with sucess.")
+					.build();
+		}
+		else {
+			return Response.serverError()
+					.entity("Failed to deleted resource")
+					.build();
+		}
+		
+	}
 }
