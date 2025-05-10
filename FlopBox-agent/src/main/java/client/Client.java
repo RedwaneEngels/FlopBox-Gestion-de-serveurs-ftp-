@@ -304,6 +304,20 @@ public class Client {
     		System.out.println("Directory created succesfully: " + dir);
     	}
     }
+    
+    public void deleteResource(String alias, String path) throws URISyntaxException, IOException, InterruptedException {
+    	HttpRequest request = HttpRequest.newBuilder()
+    			.uri(new URI(this.path + alias + "/del/" + path.replace("\\", "/")))
+    			.header("passwordFB", this.password)
+                .header("usernameFTP", ftpList.get(alias)[0])
+                .header("passwordFTP", ftpList.get(alias)[1])
+                .DELETE()
+                .build();
+    	HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+    	if (response.statusCode() == 200) {
+    		System.out.println("Resource deleted succesfully: " + path);
+    	}
+    }
 
     
     public void run() throws URISyntaxException, IOException, InterruptedException {

@@ -54,6 +54,7 @@ public class Watcher extends Thread{
 					System.out.println("IOException for : " + path + "\n" + e.getMessage());
 				}
 			});
+			System.out.println("Watcher for : " + this.alias + " is ready");
 		}
 	}
 	
@@ -101,7 +102,7 @@ public class Watcher extends Thread{
             	this.createResource(resourceLocalPath, resourceFTPPath);
             }
             else if (kind == StandardWatchEventKinds.ENTRY_DELETE) {
-            	
+            	this.deleteResource(resourceLocalPath, resourceFTPPath);
             } 
         }
 	}
@@ -124,8 +125,8 @@ public class Watcher extends Thread{
 		}
 	}
 	
-	public void deleteResource(Path resourceLocal, Path resourceFTPPath) {
-		
+	public void deleteResource(Path resourceLocal, Path resourceFTPPath) throws URISyntaxException, IOException, InterruptedException {
+		this.c.deleteResource(alias, resourceFTPPath.toString());
 	}
 	
 	public Supplier<? extends InputStream> getStreamSupplierFromPath(Path path) {
