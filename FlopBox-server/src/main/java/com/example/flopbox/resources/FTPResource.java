@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 import com.example.flopbox.exceptionmapper.exception.AuthenticationException;
 import com.example.flopbox.models.FTPModel;
 import com.example.flopbox.models.FTPRequestModel;
+import com.example.flopbox.models.FileMetadata;
 import com.example.flopbox.service.FTPService;
 import com.example.flopbox.utils.Utils;
 
@@ -130,6 +131,22 @@ public class FTPResource {
 	}
 	
 	@GET
+	@Path("/{alias}/listing")
+	@Produces(MediaType.APPLICATION_JSON)
+	public Response getFTPMetaData(
+			@PathParam("username") String username,
+			@PathParam("alias") String alias,
+			@HeaderParam("passwordFB") String passwordFB,
+			@HeaderParam("usernameFTP") String usernameFTP,
+			@HeaderParam("passwordFTP") String passwordFTP
+			) throws SQLException, AuthenticationException, IOException {
+		this.ftpService.checkAuthentication(username, passwordFB);
+	    FTPRequestModel user = new FTPRequestModel(username, passwordFB, usernameFTP, passwordFTP);
+	    List<FileMetadata> files = this.ftpService.getFilesWithMetadata(alias, user); 
+	    return Response.ok(files).build();
+	}
+	
+	@GET
 	@Path("/{alias}/dl/{path: .+}")
 	@Produces(MediaType.APPLICATION_JSON)
 	public Response download(
@@ -202,5 +219,29 @@ public class FTPResource {
 					.build();
 		}
 	}
-
+	
+	@DELETE
+	@Path("/{alias}/del/{path: .+}")
+	@Produces(MediaType.APPLICATION_JSON) 
+	public Response deleteResource(
+			@PathParam("username") String username,
+			@PathParam("alias") String alias,
+			@PathParam("path") String path,
+			@HeaderParam("passwordFB") String passwordFB,
+			@HeaderParam("usernameFTP") String usernameFTP,
+			@HeaderParam("passwordFTP") String passwordFTP) throws SQLException, AuthenticationException, IOException {
+		this.ftpService.checkAuthentication(username, passwordFB);
+		path = URLDecoder.decode(path, ENCODING);
+		FTPRequestModel user = new FTPRequestModel(username, passwordFB, usernameFTP, passwordFTP);
+		if (this.ftpService.deleteResource(alias, user, path)) {
+			return Response.ok("resource : " + path + " deleted with sucess.")
+					.build();
+		}
+		else {
+			return Response.serverError()
+					.entity("Failed to deleted resource")
+					.build();
+		}
+		
+	}
 }

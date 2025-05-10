@@ -18,6 +18,7 @@ import org.apache.commons.net.ftp.FTPFile;
 import com.example.flopbox.exceptionmapper.exception.AuthenticationException;
 import com.example.flopbox.models.FTPModel;
 import com.example.flopbox.models.FTPRequestModel;
+import com.example.flopbox.models.FileMetadata;
 import com.example.flopbox.repository.FTPRepository;
 
 import jakarta.inject.Inject;
@@ -223,7 +224,6 @@ public class FTPService {
 	public boolean uploadFile(String alias, FTPRequestModel user, InputStream fileInputStream, String remotePath) throws IOException, SQLException {
 		FTPClient ftpClient = this.getFTPConnection(alias, user.getUsername(), user.getUsernameFTP(), user.getPasswordFTP());
 		try {
-			System.out.println(remotePath);
 			String remoteDirectory = (remotePath != null) ? remotePath.substring(0, remotePath.lastIndexOf('/')) : null ;
 			if (remoteDirectory == null && !ftpClient.changeWorkingDirectory(remoteDirectory)) {
 				ftpClient.makeDirectory(remoteDirectory); 
@@ -333,7 +333,7 @@ public class FTPService {
      */
 	public boolean mkdir(String alias, FTPRequestModel user, String path) throws IOException, SQLException {
 		FTPClient ftpClient = this.getFTPConnection(alias, user.getUsername(), user.getUsernameFTP(), user.getPasswordFTP());
-		return ftpClient.makeDirectory(path);
+		return ftpClient.makeDirectory(path.replace("\\", "/"));
 	}
 	
 	public boolean checkAuthentication(String username, String password) throws SQLException, AuthenticationException {
@@ -344,4 +344,94 @@ public class FTPService {
 		return true;
 	}
 
+
+	/**
+	 * Delete a resource by checking if the resource is a directory of if it's a file. If the resource is a file so the
+	 * methode remove recursively the content of the directory.  
+	 * @param alias
+	 * @param user
+	 * @param remotePath
+	 * @return
+	 * @throws IOException
+	 * @throws SQLException
+	 */
+	public boolean deleteResource(String alias, FTPRequestModel user, String remotePath) throws IOException, SQLException {
+		FTPClient ftpClient = this.getFTPConnection(alias, user.getUsername(), user.getUsernameFTP(), user.getPasswordFTP());
+		try {
+			String currentDir = ftpClient.printWorkingDirectory();
+			if (ftpClient.changeWorkingDirectory(remotePath)) {
+				return ftpClient.changeWorkingDirectory(currentDir) && this.deleteDirectoryRecursive(ftpClient, remotePath) && ftpClient.removeDirectory(remotePath);
+			}
+			return ftpClient.deleteFile(remotePath);
+		} finally {
+			ftpClient.logout();
+			ftpClient.disconnect();
+		}
+	}
+	
+	/**
+	 * remove recursively the content of the directory dirPath
+	 * @param ftpClient
+	 * @param dirPath
+	 * @return
+	 * @throws IOException
+	 */
+    public boolean deleteDirectoryRecursive(FTPClient ftpClient, String dirPath) throws IOException {
+        FTPFile[] files = ftpClient.listFiles(dirPath);
+        for (FTPFile file : files) {
+            String fullPath = dirPath + "/" + file.getName();
+            if (file.isDirectory()) {
+                return deleteDirectoryRecursive(ftpClient, fullPath) && ftpClient.removeDirectory(fullPath); 
+            } else {
+                if (!ftpClient.deleteFile(fullPath)) return false; 
+            }
+        }
+        return true;
+    }
+
+
+    /**
+     * Get a files list of the ftp server with meta data for each file.
+     * @param alias
+     * @param request
+     * @return
+     * @throws IOException
+     * @throws SQLException
+     */
+	public List<FileMetadata> getFilesWithMetadata(String alias, FTPRequestModel request) throws IOException, SQLException {
+		FTPClient ftpClient = this.getFTPConnection(alias, request.getUsername(), request.getUsernameFTP(), request.getPasswordFTP());
+		List<FileMetadata> result = new ArrayList<>();
+	    this.listFilesRecursive(ftpClient, "", result);
+	    ftpClient.logout();
+	    ftpClient.disconnect();
+	    return result;
+	}
+	
+	/**
+	 * List each file in the ftp server and add his meta data in the a list.
+	 * @param client
+	 * @param baseDir
+	 * @param result
+	 * @throws IOException
+	 */
+	private void listFilesRecursive(FTPClient client, String baseDir, List<FileMetadata> result) throws IOException {
+	    FTPFile[] files = client.listFiles(baseDir);
+
+	    for (FTPFile file : files) {
+	        String path = baseDir.isEmpty() ? file.getName() : baseDir + "/" + file.getName();
+
+	        if (file.isDirectory()) {
+	            listFilesRecursive(client, path, result);
+	        } else if (file.isFile()) {
+	            result.add(new FileMetadata(
+	                path,
+	                file.getSize(),
+	                file.getTimestamp().toInstant().toString()
+	            ));
+	        }
+	    }
+	}
+
 }
+
+
