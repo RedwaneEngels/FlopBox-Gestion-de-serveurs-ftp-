@@ -39,6 +39,17 @@ public class Watcher extends Thread{
 		this.keyDirMap = new HashMap<>();
 		this.id = id;
 		this.managerRepo = new ManagerRepo(this.alias);
+	}
+	
+	/**
+	 * Tell to ManagerRepo to create the repository to watch and register the content in the watching service.
+	 * @throws URISyntaxException
+	 * @throws IOException
+	 * @throws InterruptedException
+	 */
+	public void setUp() throws URISyntaxException, IOException, InterruptedException {
+		this.managerRepo.createDirAlias();
+		this.download("/%2F");
 		this.registerAllDirectory(this.rootPath);
 	}
 	
@@ -158,8 +169,7 @@ public class Watcher extends Thread{
 	@Override
 	public void run() {
 		try {
-			this.managerRepo.createDirAlias();
-			this.download("/%2F");
+			this.setUp();
 			this.watch();
 			this.c.removeWatcher(this.id);
 		} catch (URISyntaxException | IOException | InterruptedException e) {
