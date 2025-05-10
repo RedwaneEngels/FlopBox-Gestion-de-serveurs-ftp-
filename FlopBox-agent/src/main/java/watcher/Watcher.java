@@ -19,6 +19,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import client.Client;
+import manager.ManagerRepo;
 
 public class Watcher extends Thread{
 	
@@ -28,6 +29,7 @@ public class Watcher extends Thread{
 	private final WatchService watchService; 
 	private final Map<WatchKey, Path> keyDirMap; 
 	private final int id;
+	private final ManagerRepo managerRepo;
 	
 	public Watcher(Client client, String alias, int id) throws IOException {
 		this.c = client;
@@ -36,11 +38,12 @@ public class Watcher extends Thread{
 		this.watchService = FileSystems.getDefault().newWatchService();
 		this.keyDirMap = new HashMap<>();
 		this.id = id;
+		this.managerRepo = new ManagerRepo(this.alias);
 		this.registerAllDirectory(this.rootPath);
 	}
 	
 	/**
-	 * register all direcoties of the local repository.
+	 * Register all direcoties of the local repository in the watching service.
 	 * @param start 
 	 * @throws IOException
 	 */
@@ -58,6 +61,11 @@ public class Watcher extends Thread{
 		}
 	}
 	
+	/**
+	 * Register a single directory in the watching service.
+	 * @param dir
+	 * @throws IOException
+	 */
 	public void registerSingleDirectory(Path dir) throws IOException {
 		WatchKey key = dir.register(this.watchService, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_DELETE, StandardWatchEventKinds.ENTRY_MODIFY);
 		this.keyDirMap.put(key, dir);
@@ -129,6 +137,13 @@ public class Watcher extends Thread{
 		this.c.deleteResource(alias, resourceFTPPath.toString());
 	}
 	
+	public void download(String remotePath) throws URISyntaxException, IOException, InterruptedException {
+		String filename = this.c.download(this.alias, remotePath);
+		if (filename != null ) {
+			this.managerRepo.moveAndInteractResource(filename);
+		} 
+	}
+	
 	public Supplier<? extends InputStream> getStreamSupplierFromPath(Path path) {
 		return () -> {
 		    try {
@@ -143,6 +158,8 @@ public class Watcher extends Thread{
 	@Override
 	public void run() {
 		try {
+			this.managerRepo.createDirAlias();
+			this.download("/%2F");
 			this.watch();
 			this.c.removeWatcher(this.id);
 		} catch (URISyntaxException | IOException | InterruptedException e) {
