@@ -18,6 +18,7 @@ import org.apache.commons.net.ftp.FTPFile;
 import com.example.flopbox.exceptionmapper.exception.AuthenticationException;
 import com.example.flopbox.models.FTPModel;
 import com.example.flopbox.models.FTPRequestModel;
+import com.example.flopbox.models.FileMetadata;
 import com.example.flopbox.repository.FTPRepository;
 
 import jakarta.inject.Inject;
@@ -387,6 +388,50 @@ public class FTPService {
         }
         return true;
     }
+
+
+    /**
+     * Get a files list of the ftp server with meta data for each file.
+     * @param alias
+     * @param request
+     * @return
+     * @throws IOException
+     * @throws SQLException
+     */
+	public List<FileMetadata> getFilesWithMetadata(String alias, FTPRequestModel request) throws IOException, SQLException {
+		FTPClient ftpClient = this.getFTPConnection(alias, request.getUsername(), request.getUsernameFTP(), request.getPasswordFTP());
+		List<FileMetadata> result = new ArrayList<>();
+	    this.listFilesRecursive(ftpClient, "", result);
+	    ftpClient.logout();
+	    ftpClient.disconnect();
+	    return result;
+	}
+	
+	/**
+	 * List each file in the ftp server and add his meta data in the a list.
+	 * @param client
+	 * @param baseDir
+	 * @param result
+	 * @throws IOException
+	 */
+	private void listFilesRecursive(FTPClient client, String baseDir, List<FileMetadata> result) throws IOException {
+	    FTPFile[] files = client.listFiles(baseDir);
+
+	    for (FTPFile file : files) {
+	        String path = baseDir.isEmpty() ? file.getName() : baseDir + "/" + file.getName();
+
+	        if (file.isDirectory()) {
+	            listFilesRecursive(client, path, result);
+	        } else if (file.isFile()) {
+	            result.add(new FileMetadata(
+	                path,
+	                file.getSize(),
+	                file.getTimestamp().toInstant().toString()
+	            ));
+	        }
+	    }
+	}
+
 }
 
 

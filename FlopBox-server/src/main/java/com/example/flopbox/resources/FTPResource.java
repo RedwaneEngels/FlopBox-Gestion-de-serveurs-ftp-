@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 import com.example.flopbox.exceptionmapper.exception.AuthenticationException;
 import com.example.flopbox.models.FTPModel;
 import com.example.flopbox.models.FTPRequestModel;
+import com.example.flopbox.models.FileMetadata;
 import com.example.flopbox.service.FTPService;
 import com.example.flopbox.utils.Utils;
 
@@ -127,6 +128,22 @@ public class FTPResource {
 		return Response.ok(treeStructure.toString())
 				.build();
 		
+	}
+	
+	@GET
+	@Path("/{alias}/listing")
+	@Produces(MediaType.APPLICATION_JSON)
+	public Response getFTPMetaData(
+			@PathParam("username") String username,
+			@PathParam("alias") String alias,
+			@HeaderParam("passwordFB") String passwordFB,
+			@HeaderParam("usernameFTP") String usernameFTP,
+			@HeaderParam("passwordFTP") String passwordFTP
+			) throws SQLException, AuthenticationException, IOException {
+		this.ftpService.checkAuthentication(username, passwordFB);
+	    FTPRequestModel user = new FTPRequestModel(username, passwordFB, usernameFTP, passwordFTP);
+	    List<FileMetadata> files = this.ftpService.getFilesWithMetadata(alias, user); 
+	    return Response.ok(files).build();
 	}
 	
 	@GET
