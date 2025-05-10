@@ -34,6 +34,10 @@ import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
 import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.core5.http.HttpEntity;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import model.FileMetadata;
 import watcher.Watcher;
 
 public class Client {
@@ -220,6 +224,25 @@ public class Client {
 //            downloadFile(alias, (String) file.get("name"));
 //        }
 //    }
+    
+    /**
+     * Get the file list with meta of a ftp server 
+     * @param alias
+     * @return
+     * @throws IOException
+     * @throws InterruptedException
+     */
+    public List<FileMetadata> getRemoteListingMetaData(String alias) throws IOException, InterruptedException {
+        HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
+                .uri(URI.create(this.path + alias + "/listing"))
+                .header("passwordFB", this.password)
+                .header("usernameFTP", ftpList.get(alias)[0])
+                .header("passwordFTP", ftpList.get(alias)[1])
+                .GET();
+        HttpResponse<String> response = client.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofString());
+        ObjectMapper mapper = new ObjectMapper();
+        return mapper.readValue(response.body(), new TypeReference<>() {});
+    }
 
 
     public void uploadFile(String alias, 
@@ -242,17 +265,6 @@ public class Client {
             	 System.out.println(response.getCode());
             }
     	}
-//    	HttpRequest request = HttpRequest.newBuilder()
-//    			.uri(new URI(this.path + alias + "/upl"))
-//    			.header("passwordFB", this.password)
-//                .header("usernameFTP", ftpList.get(alias)[0])
-//                .header("passwordFTP", ftpList.get(alias)[1])
-//                .header("remoteFilePath", remotePath)
-//    			.POST(HttpRequest.BodyPublishers.ofInputStream(streamSupplier))
-//    			.build();
-//        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-//        System.out.println(response.statusCode());
-//        System.out.println(response.body()); 
     }
     
     /**
