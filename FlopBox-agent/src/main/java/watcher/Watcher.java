@@ -5,6 +5,8 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URISyntaxException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,12 +16,18 @@ import java.nio.file.WatchEvent;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import client.Client;
 import manager.ManagerRepo;
+import model.FileMetadata;
 
 public class Watcher extends Thread{
 	
@@ -27,9 +35,11 @@ public class Watcher extends Thread{
 	private final String alias;
 	private final Path rootPath;
 	private final WatchService watchService; 
-	private final Map<WatchKey, Path> keyDirMap; 
 	private final int id;
 	private final ManagerRepo managerRepo;
+	// Dictonary of the path and data of the file corresponding to the path.
+	private Map<String, FileMetadata> remoteFilesData;
+	private Map<WatchKey, Path> keyDirMap; 
 	
 	public Watcher(Client client, String alias, int id) throws IOException {
 		this.c = client;
@@ -37,20 +47,10 @@ public class Watcher extends Thread{
 		this.rootPath = Paths.get("data", alias);
 		this.watchService = FileSystems.getDefault().newWatchService();
 		this.keyDirMap = new HashMap<>();
+		this.remoteFilesData = new HashMap<>();
 		this.id = id;
 		this.managerRepo = new ManagerRepo(this.alias);
-	}
-	
-	/**
-	 * Tell to ManagerRepo to create the repository to watch and register the content in the watching service.
-	 * @throws URISyntaxException
-	 * @throws IOException
-	 * @throws InterruptedException
-	 */
-	public void setUp() throws URISyntaxException, IOException, InterruptedException {
 		this.managerRepo.createDirAlias();
-		this.download("/%2F");
-		this.registerAllDirectory(this.rootPath);
 	}
 	
 	/**
@@ -68,7 +68,6 @@ public class Watcher extends Thread{
 					System.out.println("IOException for : " + path + "\n" + e.getMessage());
 				}
 			});
-			System.out.println("Watcher for : " + this.alias + " is ready");
 		}
 	}
 	
@@ -148,13 +147,6 @@ public class Watcher extends Thread{
 		this.c.deleteResource(alias, resourceFTPPath.toString());
 	}
 	
-	public void download(String remotePath) throws URISyntaxException, IOException, InterruptedException {
-		String filename = this.c.download(this.alias, remotePath);
-		if (filename != null ) {
-			this.managerRepo.moveAndInteractResource(filename);
-		} 
-	}
-	
 	public Supplier<? extends InputStream> getStreamSupplierFromPath(Path path) {
 		return () -> {
 		    try {
@@ -166,10 +158,78 @@ public class Watcher extends Thread{
 		};
 	}
 	
+	
+	/**
+	 * Synchronize the alias repository with the ftp server repository
+	 * @throws IOException
+	 * @throws InterruptedException
+	 * @throws URISyntaxException
+	 */
+	public void sync() throws IOException, InterruptedException, URISyntaxException {
+        List<FileMetadata> remoteFiles = this.c.getRemoteListingMetaData(this.alias);
+        Map<String, FileMetadata> newRemoteFilesData = remoteFiles.stream()
+                .collect(Collectors.toMap(f -> f.getPath(), f -> f));
+        Map<String, Path> localFiles = new HashMap<>();
+        
+        try (Stream<Path> paths = Files.walk(this.rootPath)) {
+        	paths.filter(Files::isRegularFile)
+        		 .forEach(path -> 
+        		 localFiles.put(
+        				 this.rootPath.relativize(path).toString().replace("\\", "/"), 
+        				 path));
+        }
+        this.downloadNewFilesFromRemoteFiles(remoteFiles);
+        this.removeLocalFileNotPresentInTheFTPServer(newRemoteFilesData, localFiles);
+        this.remoteFilesData = newRemoteFilesData;
+        this.registerAllDirectory(this.rootPath);
+    }
+
+	/**
+	 * Remove files that not found in the remote files data get on the ftp server 
+	 * @param newRemoteFilesData
+	 * @param localFiles
+	 * @throws IOException
+	 */
+	public void removeLocalFileNotPresentInTheFTPServer(Map<String, FileMetadata> newRemoteFilesData, Map<String, Path> localFiles)
+			throws IOException {
+		for (Map.Entry<String, Path> localRelPath : localFiles.entrySet()) {
+            if (!newRemoteFilesData.containsKey(localRelPath.getKey())) {
+                System.out.println("deletion of : " + localRelPath.getKey());
+                Files.deleteIfExists(localFiles.get(localRelPath.getKey()));
+            }
+        }
+	}
+
+	/**
+	 * Download new files found in the remote files data get on the ftp server 
+	 * @param remoteFiles
+	 * @throws URISyntaxException
+	 * @throws IOException
+	 * @throws InterruptedException
+	 */
+	public void downloadNewFilesFromRemoteFiles(List<FileMetadata> remoteFiles) throws URISyntaxException, IOException, InterruptedException {
+		for (FileMetadata remote : remoteFiles) {
+        	Path targetPath = this.rootPath.resolve(remote.getPath());
+        	FileMetadata localPath = this.remoteFilesData.get(remote.getPath());
+            if (localPath == null || !localPath.getLastModified().equals(remote.getLastModified())) {
+                System.out.println("Download of : " + remote.getPath());
+                this.c.download(alias, "/" + remote.getPath(), targetPath);
+            }
+        }
+	}
+	
 	@Override
 	public void run() {
 		try {
-			this.setUp();
+			ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+			Runnable task = () -> {
+				try {
+					this.sync();
+				} catch (IOException | InterruptedException | URISyntaxException e) {
+					e.printStackTrace();
+				}
+			};
+			scheduler.scheduleAtFixedRate(task, 0, 30, TimeUnit.SECONDS);
 			this.watch();
 			this.c.removeWatcher(this.id);
 		} catch (URISyntaxException | IOException | InterruptedException e) {

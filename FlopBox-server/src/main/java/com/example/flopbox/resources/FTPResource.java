@@ -3,6 +3,7 @@ package com.example.flopbox.resources;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URLDecoder;
+import java.nio.file.Paths;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -148,7 +149,7 @@ public class FTPResource {
 	
 	@GET
 	@Path("/{alias}/dl/{path: .+}")
-	@Produces(MediaType.APPLICATION_JSON)
+	@Produces(MediaType.APPLICATION_OCTET_STREAM)
 	public Response download(
 			@PathParam("username") String username,
 			@PathParam("alias") String alias,
@@ -159,9 +160,11 @@ public class FTPResource {
 		this.ftpService.checkAuthentication(username, passwordFB);
 		path = URLDecoder.decode(path, ENCODING);
 		FTPRequestModel user = new FTPRequestModel(username, passwordFB, usernameFTP, passwordFTP);
-		if (this.ftpService.download(alias, user, path)) {
-			return Response.ok("File download with sucess.")
-					.build();
+		InputStream resourceStream = this.ftpService.downloadStream(alias, user, path);
+		if (resourceStream != null) {
+			return Response.ok(resourceStream, MediaType.APPLICATION_OCTET_STREAM)
+                    .header("Content-Disposition", "attachment; filename=\"" + Paths.get(path).getFileName() + "\"")
+                    .build();
 		}
 		else {
 			return Response.serverError()
