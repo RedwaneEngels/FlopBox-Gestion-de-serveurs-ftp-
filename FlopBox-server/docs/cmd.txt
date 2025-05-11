@@ -8,7 +8,9 @@ curl.exe http://localhost:8080/bob/ftp -X POST -H "Content-type: application/jso
 
 curl.exe http://localhost:8080/bob/ftp/local -H "passwordFB: 1234" -H "usernameFTP: bob" -H "passwordFTP: sesame"
 
- curl.exe http://localhost:8080/bob/ftp/local/dl/dir_a -H "passwordFB: 1234" -H "usernameFTP: bob" -H "passwordFTP: sesame"
+/!\/!\ Pour cette commande il faut bien préciser l'extension (.txt, .jpg) et si c'est un dossier mettre .zip à la fin 
+ curl.exe http://localhost:8080/bob/ftp/local/dl/dir_a -H "passwordFB: 1234" -H "usernameFTP: bob" -H "passwordFTP: sesame" -o <filename>
+ 
 
  curl.exe -X POST http://localhost:8080/bob/ftp/local/upl -H "passwordFB: 1234" -H "usernameFTP: bob" -H "passwordFTP: sesame" -H "remoteFilePath: ./dir_a/stonk.jpg" -F "file=@./stonk.jpg"
 
