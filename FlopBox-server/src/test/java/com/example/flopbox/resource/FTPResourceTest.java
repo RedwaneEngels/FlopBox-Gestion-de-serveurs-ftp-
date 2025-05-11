@@ -15,6 +15,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -34,6 +35,7 @@ import org.mockito.MockitoAnnotations;
 import com.example.flopbox.database.Database;
 import com.example.flopbox.exceptionmapper.exception.AuthenticationException;
 import com.example.flopbox.models.FTPModel;
+import com.example.flopbox.models.FTPRequestModel;
 import com.example.flopbox.repository.FTPRepository;
 import com.example.flopbox.resources.FTPResource;
 import com.example.flopbox.service.FTPService;
@@ -167,6 +169,7 @@ class FTPResourceTest {
     @Test
     void testDownloadSuccess() throws Exception {
         FTPFile mockFile = mock(FTPFile.class);
+        InputStream inputStream = new ByteArrayInputStream("data".getBytes());
         when(mockFile.isFile()).thenReturn(true);
         when(mockFile.getName()).thenReturn("file.txt");
 
@@ -174,22 +177,29 @@ class FTPResourceTest {
         when(this.mockFTPClient.changeWorkingDirectory("folder/file.txt")).thenReturn(false);
 
         doReturn(this.mockFTPClient).when(this.ftpS).getFTPConnection("local", "user", "bob", "sesame");
-        doReturn(true).when(this.ftpS).downloadSingleFile(anyString(), anyString(), eq(this.mockFTPClient));
+        doReturn(inputStream).when(this.mockFTPClient).retrieveFileStream(anyString());
+        doReturn(inputStream).when(this.ftpS).downloadSingleFile(anyString(), eq(this.mockFTPClient));
         Response response = this.ftpR.download("user", "local", "1234", "bob", "sesame", "folder/file.txt");
         assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
-        assertTrue(response.getEntity().toString().contains("sucess"));
+        assertEquals(response.getEntity(), inputStream);
     }
 
     @Test
     void testDownloadFailure() throws Exception {
+    	InputStream inputStream = new ByteArrayInputStream("data".getBytes());
+    	FTPRequestModel request = new FTPRequestModel("user" , "1234", "ftpUser", "ftpPass");
+    	
         when(this.mockFTPClient.listFiles("folder/file.txt")).thenReturn(new FTPFile[0]);
         when(this.mockFTPClient.changeWorkingDirectory("folder/file.txt")).thenReturn(false);
         
         doReturn(this.mockFTPClient).when(this.ftpS).getFTPConnection("local", "user", "bob", "sesame");
-        doReturn(false).when(this.ftpS).downloadSingleFile(anyString(), anyString(), eq(this.mockFTPClient));
-        Response response = this.ftpR.download("user", "local", "1234", "bob", "sesame", "folder/file.txt");
-        assertEquals(Response.Status.INTERNAL_SERVER_ERROR.getStatusCode(), response.getStatus());
-        assertTrue(response.getEntity().toString().contains("Failed"));
+        doReturn(inputStream).when(this.mockFTPClient).retrieveFileStream(anyString());
+        doReturn(null).when(this.ftpS).downloadStream("local", request, "folder/file.txt");
+        
+        IOException exception = assertThrows(IOException.class, () -> {
+        	this.ftpR.download("user", "local", "1234", "bob", "sesame", "folder/file.txt");
+        });
+        assertTrue(exception.getMessage().contains("Failed"));
     }
     
     @Test

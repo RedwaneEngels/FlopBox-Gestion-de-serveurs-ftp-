@@ -1,7 +1,8 @@
 package com.example.flopbox.service;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.sql.SQLException;
@@ -106,25 +107,29 @@ public class FTPService {
 	 * @throws IOException
 	 * @throws SQLException
 	 */
-	public boolean download(String alias, FTPRequestModel user, String remotePath) throws IOException, SQLException {
+	public InputStream downloadStream(String alias, FTPRequestModel user, String remotePath) throws IOException, SQLException {
 		FTPClient ftpClient = this.getFTPConnection(alias, user.getUsername(), user.getUsernameFTP(), user.getPasswordFTP());
 		FTPFile[] files = ftpClient.listFiles(remotePath);
 		try {
 			if ( !ftpClient.changeWorkingDirectory(remotePath) ) {
 				if (files.length == 1 && files[0].isFile()) {
-					return this.downloadSingleFile(this.getDownloadFolderPath() + this.getLastPathSegment(remotePath)
-					, remotePath, ftpClient);
+					return this.downloadSingleFile(remotePath, ftpClient);
 				}
 				else {
-					return false;
+					throw new IOException("Failed : Invalid file or directory");
 				}
 			}
 			else {
 				ftpClient.changeToParentDirectory();
 			}
-				try(FileOutputStream fos = new FileOutputStream(this.getDownloadFolderPath() + remotePath + ".zip");
-						ZipOutputStream zipOut = new ZipOutputStream(fos)) {
-					return this.downloadDirectoryToZip(ftpClient, "", remotePath, zipOut);	
+				try(ByteArrayOutputStream baos = new ByteArrayOutputStream();
+						ZipOutputStream zipOut = new ZipOutputStream(baos)) {
+					if (this.downloadDirectoryToZip(ftpClient, "", remotePath, zipOut)) {
+						byte[] zipBytes = baos.toByteArray();
+			            return new ByteArrayInputStream(zipBytes);
+			        } else {
+			            throw new IOException("Failed to zip directory");
+			        }
 				}
 			
 		} finally {
@@ -171,21 +176,12 @@ public class FTPService {
 	 * @return
 	 * @throws IOException
 	 */
-	public boolean downloadSingleFile(String localFilePath, String remoteFilePath, FTPClient ftpClient) throws IOException {
-		String back = "";
-		String[] remoteFilePathList = remoteFilePath.split("[/\\\\]+");
-		for (int i = 0; i < remoteFilePathList.length - 1; i++) {
-			if (!ftpClient.changeWorkingDirectory(remoteFilePathList[i])) {
-				back = back + "../";
-				return false;
-			}
-		}
-		try(FileOutputStream outputStream = new FileOutputStream(localFilePath)) {
-			ftpClient.setFileType(FTP.BINARY_FILE_TYPE);
-		    return ftpClient.retrieveFile(this.getLastPathSegment(remoteFilePath), outputStream);
-		} finally {
-			ftpClient.changeWorkingDirectory(back);
-		}
+	public InputStream downloadSingleFile(String remotePath, FTPClient ftpClient) throws IOException {
+		InputStream inputStream = ftpClient.retrieveFileStream(remotePath);
+		if (inputStream == null) {
+	        throw new IOException("Failed to retrieve the file: " + remotePath);
+	    }
+	    return inputStream; 
 	}
 	
 	/**
