@@ -5,17 +5,21 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import org.apache.hc.client5.http.classic.methods.HttpPost;
 import org.apache.hc.client5.http.entity.mime.MultipartEntityBuilder;
@@ -128,7 +132,7 @@ public class Client {
     public void uploadFile(String alias, 
     					   Supplier<? extends InputStream> streamSupplier, 
     					   String remotePath) throws IOException {
-    	remotePath = "./" + remotePath.replace("\\", "/");
+    	remotePath = "./" + URLEncoder.encode(remotePath.replace("\\", "/"), StandardCharsets.UTF_8);
     	try (CloseableHttpClient httpClient = HttpClientBuilder.create().build()) {
     		HttpPost request = new HttpPost(this.path + alias + "/upl");
             request.addHeader("passwordFB", this.password);
@@ -157,9 +161,16 @@ public class Client {
      */
     public void download(String alias, 
     					   String remotePath,
-    					   Path targetPath) throws URISyntaxException, IOException, InterruptedException {
+                         Path targetPath) throws URISyntaxException, IOException, InterruptedException {
+        String[] segments = remotePath.split("/");
+        String encodedPath = Arrays.stream(segments)
+                .map(segment -> URLEncoder.encode(segment, StandardCharsets.UTF_8))
+                .collect(Collectors.joining("/"));
+
+        URI uri = new URI(this.path + alias + "/dl/" + encodedPath);
+
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(new URI(this.path + alias + "/dl" + remotePath))
+                .uri(uri)
                 .header("passwordFB", this.password)
                 .header("usernameFTP", ftpList.get(alias)[0])
                 .header("passwordFTP", ftpList.get(alias)[1])
@@ -177,7 +188,7 @@ public class Client {
     
     public void mkdir(String alias, String dir) throws URISyntaxException, IOException, InterruptedException {
     	HttpRequest request = HttpRequest.newBuilder()
-                .uri(new URI(this.path + alias + "/mkdir/" + dir.replace("\\", "/")))
+                .uri(new URI(this.path + alias + "/mkdir/" +URLEncoder.encode(dir.replace("\\", "/"), StandardCharsets.UTF_8)))
                 .header("passwordFB", this.password)
                 .header("usernameFTP", ftpList.get(alias)[0])
                 .header("passwordFTP", ftpList.get(alias)[1])
@@ -191,7 +202,7 @@ public class Client {
     
     public void deleteResource(String alias, String path) throws URISyntaxException, IOException, InterruptedException {
     	HttpRequest request = HttpRequest.newBuilder()
-    			.uri(new URI(this.path + alias + "/del/" + path.replace("\\", "/")))
+    			.uri(new URI(this.path + alias + "/del/" + URLEncoder.encode(path.replace("\\", "/"), StandardCharsets.UTF_8)))
     			.header("passwordFB", this.password)
                 .header("usernameFTP", ftpList.get(alias)[0])
                 .header("passwordFTP", ftpList.get(alias)[1])
@@ -204,7 +215,7 @@ public class Client {
     }
 
     
-    public void run() throws URISyntaxException, IOException, InterruptedException {
+    public void run() throws IOException {
     	this.copyFTP();
     	while (true) {
     		
