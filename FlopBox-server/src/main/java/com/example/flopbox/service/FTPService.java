@@ -224,8 +224,9 @@ public class FTPService {
 	public boolean uploadFile(String alias, FTPRequestModel user, InputStream fileInputStream, String remotePath) throws IOException, SQLException {
 		FTPClient ftpClient = this.getFTPConnection(alias, user.getUsername(), user.getUsernameFTP(), user.getPasswordFTP());
 		try {
-			String remoteDirectory = (remotePath != null) ? remotePath.substring(0, remotePath.lastIndexOf('/')) : null ;
-			if (remoteDirectory == null && !ftpClient.changeWorkingDirectory(remoteDirectory)) {
+			System.out.println(remotePath);
+			String remoteDirectory = (remotePath != null && remotePath.contains("/")) ? remotePath.substring(0, remotePath.lastIndexOf('/')) : null ;
+			if (remoteDirectory != null && !ftpClient.changeWorkingDirectory(remoteDirectory)) {
 				ftpClient.makeDirectory(remoteDirectory); 
 	            ftpClient.changeWorkingDirectory(remoteDirectory);
 			}
