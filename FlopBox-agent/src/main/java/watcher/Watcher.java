@@ -167,8 +167,9 @@ public class Watcher extends Thread{
 	 */
 	public void sync() throws IOException, InterruptedException, URISyntaxException {
         List<FileMetadata> remoteFiles = this.c.getRemoteListingMetaData(this.alias);
+		remoteFiles.removeIf(file -> file.getPath().startsWith("deleted/"));
         Map<String, FileMetadata> newRemoteFilesData = remoteFiles.stream()
-                .collect(Collectors.toMap(f -> f.getPath(), f -> f));
+                .collect(Collectors.toMap(FileMetadata::getPath, f -> f));
         Map<String, Path> localFiles = new HashMap<>();
         
         try (Stream<Path> paths = Files.walk(this.rootPath)) {
