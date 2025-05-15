@@ -201,12 +201,16 @@ public class Client {
     }
     
     public void deleteResource(String alias, String path) throws URISyntaxException, IOException, InterruptedException {
+
+        this.mkdir(alias,"deleted");
+        String fixedPath = path.replace("\\", "/");
     	HttpRequest request = HttpRequest.newBuilder()
-    			.uri(new URI(this.path + alias + "/del/" + URLEncoder.encode(path.replace("\\", "/"), StandardCharsets.UTF_8)))
+    			.uri(new URI(this.path + alias + "/rena/" + URLEncoder.encode(fixedPath, StandardCharsets.UTF_8)))
     			.header("passwordFB", this.password)
                 .header("usernameFTP", ftpList.get(alias)[0])
                 .header("passwordFTP", ftpList.get(alias)[1])
-                .DELETE()
+                .header("newPath",URLEncoder.encode("deleted/"+fixedPath.split("/")[fixedPath.split("/").length-1],StandardCharsets.UTF_8))
+                .method("PATCH", HttpRequest.BodyPublishers.noBody())
                 .build();
     	HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
     	if (response.statusCode() == 200) {

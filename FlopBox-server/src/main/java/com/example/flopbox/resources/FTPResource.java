@@ -1,5 +1,6 @@
 package com.example.flopbox.resources;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URLDecoder;
@@ -17,18 +18,11 @@ import com.example.flopbox.utils.Utils;
 
 import jakarta.annotation.Nonnull;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.DELETE;
-import jakarta.ws.rs.FormParam;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.HeaderParam;
-import jakarta.ws.rs.PATCH;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+
+import javax.print.attribute.standard.Media;
 
 @Path("{username}/ftp")
 public class FTPResource {
@@ -125,7 +119,7 @@ public class FTPResource {
 			@HeaderParam("usernameFTP") String usernameFTP,
 			@HeaderParam("passwordFTP") String passwordFTP) throws SQLException, IOException, AuthenticationException {
 		this.ftpService.checkAuthentication(username, passwordFB);
-		StringBuilder treeStructure = this.ftpService.getFTPTree(alias, username, usernameFTP, passwordFTP);
+		StringBuilder treeStructure = this.ftpService.getFTPTree(alias, username, usernameFTP, passwordFTP,"/");
 		return Response.ok(treeStructure.toString())
 				.build();
 		
@@ -246,5 +240,93 @@ public class FTPResource {
 					.build();
 		}
 		
+	}
+
+	@PATCH
+	@Path("/{alias}/rena/{path: .+}")
+	@Produces(MediaType.APPLICATION_JSON)
+	public Response renameResource(
+			@PathParam("username") String username,
+			@PathParam("alias") String alias,
+			@PathParam("path") String path,
+			@HeaderParam("newPath") String newPath,
+			@HeaderParam("passwordFB") String passwordFB,
+			@HeaderParam("usernameFTP") String usernameFTP,
+			@HeaderParam("passwordFTP") String passwordFTP) throws SQLException, AuthenticationException, IOException {
+		this.ftpService.checkAuthentication(username, passwordFB);
+		path = URLDecoder.decode(path, ENCODING);
+		newPath = URLDecoder.decode(newPath, ENCODING);
+		FTPRequestModel user = new FTPRequestModel(username,passwordFB, usernameFTP, passwordFTP);
+		if (this.ftpService.rename(alias,user,path,newPath)){
+			return Response.ok("resource : "+path+" renamed with sucess.")
+					.build();
+		}
+		else {
+			return Response.serverError()
+					.entity("Failed to rename resource")
+					.build();
+		}
+	}
+
+	@DELETE
+	@Path("/{alias}/deleted")
+	@Produces(MediaType.APPLICATION_JSON)
+	public Response emptyDeletedDirectory(
+			@PathParam("username") String username,
+			@PathParam("alias") String alias,
+			@HeaderParam("passwordFB") String passwordFB,
+			@HeaderParam("usernameFTP") String usernameFTP,
+			@HeaderParam("passwordFTP") String passwordFTP) throws SQLException, AuthenticationException, IOException {
+		this.ftpService.checkAuthentication(username, passwordFB);
+		FTPRequestModel user = new FTPRequestModel(username,passwordFB, usernameFTP, passwordFTP);
+		if (this.ftpService.deleteResource(alias,user,"deleted")){
+			return Response.ok("deleted directory emptied successfully")
+					.build();
+		}else {
+			return Response.serverError()
+					.entity("Failed to empty deleted directory")
+					.build();
+		}
+	}
+
+	@PUT
+	@Path("/{alias}/deleted/{path: .+}")
+	@Produces(MediaType.APPLICATION_JSON)
+	public Response retrieveResource(
+			@PathParam("username") String username,
+			@PathParam("alias") String alias,
+			@PathParam("path") String path,
+			@HeaderParam("passwordFB") String passwordFB,
+			@HeaderParam("usernameFTP") String usernameFTP,
+			@HeaderParam("passwordFTP") String passwordFTP) throws SQLException, AuthenticationException, IOException {
+		this.ftpService.checkAuthentication(username, passwordFB);
+		path = URLDecoder.decode(path, ENCODING);
+		FTPRequestModel user = new FTPRequestModel(username,passwordFB, usernameFTP, passwordFTP);
+		String name = path.split("/")[path.split("/").length-1];
+		if (this.ftpService.rename(alias,user,path,name)){
+			return Response.ok("resource moved back to the root directory.")
+					.build();
+		}
+		else {
+			return Response.serverError()
+					.entity("Failed to retrieve resource")
+					.build();
+		}
+	}
+
+	@GET
+	@Path("/{alias}/deleted")
+	@Produces(MediaType.APPLICATION_JSON)
+	public Response getDeletedDirectoryTree(
+			@PathParam("username") String username,
+			@PathParam("alias") String alias,
+			@HeaderParam("passwordFB") String passwordFB,
+			@HeaderParam("usernameFTP") String usernameFTP,
+			@HeaderParam("passwordFTP") String passwordFTP) throws SQLException, AuthenticationException, IOException {
+		this.ftpService.checkAuthentication(username, passwordFB);
+		StringBuilder treeStructure = this.ftpService.getFTPTree(alias, username, usernameFTP, passwordFTP,"/deleted");
+		return Response.ok(treeStructure.toString())
+				.build();
+
 	}
 }

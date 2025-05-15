@@ -89,10 +89,10 @@ public class FTPService {
 	 * @throws SQLException
 	 * @throws IOException
 	 */
-	public StringBuilder getFTPTree(String alias, String  username, String usernameFTP, String passwordFTP) throws SQLException, IOException {
+	public StringBuilder getFTPTree(String alias, String  username, String usernameFTP, String passwordFTP,String root) throws SQLException, IOException {
 		FTPClient ftpClient = this.getFTPConnection(alias, username, usernameFTP, passwordFTP);
 		StringBuilder treeStructure = new StringBuilder();
-		this.createTreeStructure(ftpClient, "/", 0, treeStructure, new ArrayList<>());
+		this.createTreeStructure(ftpClient, root, 0, treeStructure, new ArrayList<>());
 		ftpClient.logout();
 		ftpClient.disconnect();
 		return treeStructure;
@@ -151,7 +151,6 @@ public class FTPService {
 		FTPFile[] files = ftpClient.listFiles(remotePath);
 		
 		for (FTPFile file : files) {
-			
 			String remoteFilePath = remotePath + "/" + file.getName();
 			String localFilePath = localPath + File.separator + file.getName();
 			if (file.isDirectory()) {
@@ -428,6 +427,27 @@ public class FTPService {
 	        }
 	    }
 	}
+
+	/**
+	 * Rename a file or directory on the FTP server.
+	 * @param alias The alias of the FTP server in the DB
+	 * @param user The user credentials (username, FTP username, FTP password)
+	 * @param fromPath The current path of the file/directory
+	 * @param toPath The new path (or name) of the file/directory
+	 * @return true if rename was successful, false otherwise
+	 * @throws IOException
+	 * @throws SQLException
+	 */
+	public boolean rename(String alias, FTPRequestModel user, String fromPath, String toPath) throws IOException, SQLException {
+		FTPClient ftpClient = this.getFTPConnection(alias, user.getUsername(), user.getUsernameFTP(), user.getPasswordFTP());
+		try {
+			return ftpClient.rename(fromPath, toPath);
+		} finally {
+			ftpClient.logout();
+			ftpClient.disconnect();
+		}
+	}
+
 
 }
 
