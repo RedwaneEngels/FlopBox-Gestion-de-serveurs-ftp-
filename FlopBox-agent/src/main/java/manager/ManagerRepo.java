@@ -14,29 +14,23 @@ import java.nio.file.StandardCopyOption;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
+/**
+ * Handle the local directory
+ */
 public class ManagerRepo {
 	
 	private final String alias;
-	
+
+	/**
+	 * Create an instance of the ManagerRepo of the local directory corresponding of the alias ftp server
+	 * @param alias the ftp server
+	 */
 	public ManagerRepo(String alias) {
 		this.alias = alias;
 	}
-	
-	public void createResource() {
-		// TODO
-	}
-	
-	public void deleteResource() {
-		// TODO
-	}
-	
-	public void modifFile() {
-		// TODO
-	}
-	
+
     /**
      * Create or replace existing a directory in the data directory for the alias
-     * @param alias
      */
     public void createDirAlias() {
     	File dir = new File("data/" + this.alias);
@@ -54,7 +48,7 @@ public class ManagerRepo {
     /**
      * Move a resource in download into the directory `alias`. If the resource is a .zip, so the method unzip
      * the resource.
-     * @param alias
+     * @param resource the resource to move
      */
     public void moveAndInteractResource(String resource) {
     	String userHome = System.getProperty("user.home");
@@ -75,8 +69,8 @@ public class ManagerRepo {
     
     /**
      * unzip a resource in the pathResource.
-     * @param pathResource
-     * @throws IOException
+     * @param pathResource the resource to unzip
+     * @throws IOException if the connexion failed
      */
     public void unzipResource(Path pathResource) throws IOException {
     	try(FileInputStream fis = new FileInputStream(pathResource.toString());
@@ -128,7 +122,7 @@ public class ManagerRepo {
     
     /**
      * delete recursively a directory and his files.
-     * @param path
+     * @param path the path to the directory to delete
      * @throws IOException
      */
     private void deleteRecursively(Path path) throws IOException {

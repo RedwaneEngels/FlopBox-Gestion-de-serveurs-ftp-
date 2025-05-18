@@ -28,6 +28,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import model.FileMetadata;
 import watcher.Watcher;
 
+/**
+ * Handle all the connexion with the flopbox proxy
+ */
 public class Client {
 
     private final String password;
@@ -38,26 +41,34 @@ public class Client {
     private Map<String, String[]> ftpList;
     private List<Watcher> watchers;
 
-
-    public Client(String url,String username,String password){
+    /**
+     * Create a client instance with an URL ( Flopbox URL), the flopbox username and password
+     *
+     * @param url      the url of flopbox proxy
+     * @param username the username registered in flopbox
+     * @param password the password registered in flopbox
+     */
+    public Client(String url, String username, String password) {
         this.username = username;
         this.password = password;
-        this.path = url+"/" + this.username + "/ftp/";
+        this.path = url + "/" + this.username + "/ftp/";
         this.watchers = new ArrayList<>();
         this.client = HttpClient.newHttpClient();
 
     }
-    
+
+    /**
+     * Setup the list of the ftp servers to connect to
+     *
+     * @param ftpList a map that correspond to the ftp servers
+     */
     public void setFTPList(Map<String, String[]> ftpList) {
         this.ftpList = ftpList;
     }
-    
+
     /**
-     * For each alias registered, copy the files tree for the ftp server corresponding and create a watcher as a thread 
-     * to monitor files.
-     * @throws URISyntaxException
-     * @throws IOException
-     * @throws InterruptedException
+     * Create a watcher for each server ftp on the ftpList
+     * @throws IOException if connexion failed
      */
     public void copyFTP() throws IOException {
     	int id = 0;
@@ -69,8 +80,8 @@ public class Client {
     }
     
     /**
-     * Join the the thread watcher and remove from the watcher list.
-     * @param id
+     * Join the  thread watcher and remove from the watcher list.
+     * @param id the id of the thread watcher
      * @throws InterruptedException
      */
     public void removeWatcher(int id) throws InterruptedException {
@@ -79,35 +90,12 @@ public class Client {
     	this.watchers.remove(id);
     }
 
-//    public List<Map<String, Object>> getContentMainDirectory(String alias, String username, String password)throws URISyntaxException, IOException, InterruptedException{
-//        HttpRequest request = HttpRequest.newBuilder()
-//                .uri(new URI(this.path + alias + "/content"))
-//                .header("passwordFB", this.password)
-//                .header("usernameFTP", username)
-//                .header("passwordFTP", password)
-//                .GET()
-//                .build();
-//        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-//        ObjectMapper objectMapper = new ObjectMapper();
-//        List<Map<String, Object>> fileList = objectMapper.readValue(response.body(),
-//                objectMapper.getTypeFactory().constructCollectionType(List.class, Map.class));
-//        return fileList;
-//    }
-//
-//    public void downloadServerContent(String alias, String username,String password) throws URISyntaxException, IOException, InterruptedException {
-//        List<Map<String, Object>> files = getContentMainDirectory(alias,username,password);
-//
-//        for(Map<String,Object> file : files){
-//            downloadFile(alias, (String) file.get("name"));
-//        }
-//    }
-    
     /**
-     * Get the file list with meta of a ftp server 
-     * @param alias
-     * @return
-     * @throws IOException
-     * @throws InterruptedException
+     * Get from a server ftp the list of MetaData of each file in the server
+     * @param alias the alias of the ftp server
+     * @return a list of FileMetadata
+     * @throws IOException if connexion failed
+     * @throws InterruptedException if the thread is interrupted
      */
     public List<FileMetadata> getRemoteListingMetaData(String alias) throws IOException, InterruptedException {
         HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
@@ -121,7 +109,13 @@ public class Client {
         return mapper.readValue(response.body(), new TypeReference<>() {});
     }
 
-
+    /**
+     * Do a http request to the flopbox proxy to upload a file in the alias ftp server
+     * @param alias the ftp server where to upload the file
+     * @param streamSupplier a supplier that provides an InputStream of the file to upload.
+     * @param remotePath the path where to upload the file
+     * @throws IOException if connexion failed
+     */
     public void uploadFile(String alias, 
     					   Supplier<? extends InputStream> streamSupplier, 
     					   String remotePath) throws IOException {
@@ -146,11 +140,11 @@ public class Client {
     
     /**
      * Send a http request to download a resource with the path in a ftp server corresponding to the alias 
-     * @param alias
-     * @param path
+     * @param alias the ftp server to download from
+     * @param path the path of the file in the local directory
      * @throws URISyntaxException
-     * @throws IOException
-     * @throws InterruptedException
+     * @throws IOException if connexion fail
+     * @throws InterruptedException if the thread is interrupted
      */
     public String download(String alias, 
     					   String path) throws URISyntaxException, IOException, InterruptedException {
@@ -180,7 +174,15 @@ public class Client {
             return null;
         }
     }
-    
+
+    /**
+     * Send a http request to the flopbox proxy to  create an empty directory dir in the alias ftp server
+     * @param alias the ftop server where to create the directory
+     * @param dir the path and name of the directory to create in the ftp server
+     * @throws URISyntaxException
+     * @throws IOException if the connexion fails
+     * @throws InterruptedException if the thread is interrupted
+     */
     public void mkdir(String alias, String dir) throws URISyntaxException, IOException, InterruptedException {
     	HttpRequest request = HttpRequest.newBuilder()
                 .uri(new URI(this.path + alias + "/mkdir/" + dir.replace("\\", "/")))
@@ -194,7 +196,15 @@ public class Client {
     		System.out.println("Directory created succesfully: " + dir);
     	}
     }
-    
+
+    /**
+     * Send a http request to the flopbox proxy to delete a file/directory from the alias server ftp
+     * @param alias the server ftp where to delete a resource
+     * @param path the path to where the resource is placed
+     * @throws URISyntaxException
+     * @throws IOException the connexion failed
+     * @throws InterruptedException if the thread is interrupted
+     */
     public void deleteResource(String alias, String path) throws URISyntaxException, IOException, InterruptedException {
     	HttpRequest request = HttpRequest.newBuilder()
     			.uri(new URI(this.path + alias + "/del/" + path.replace("\\", "/")))
@@ -209,8 +219,11 @@ public class Client {
     	}
     }
 
-    
-    public void run() throws URISyntaxException, IOException, InterruptedException {
+    /**
+     * Start the client
+     * @throws IOException if the connexion fails
+     */
+    public void run() throws IOException {
     	this.copyFTP();
     	while (true) {
     		

@@ -21,6 +21,9 @@ import java.util.stream.Stream;
 import client.Client;
 import manager.ManagerRepo;
 
+/**
+ * A thread that is in charge of watching any change in the local repository and to sync both the local and distant repository
+ */
 public class Watcher extends Thread{
 	
 	private final Client c;
@@ -30,7 +33,14 @@ public class Watcher extends Thread{
 	private final Map<WatchKey, Path> keyDirMap; 
 	private final int id;
 	private final ManagerRepo managerRepo;
-	
+
+	/**
+	 * Create an instance of the waqtcher thread
+	 * @param client the client to interact with flopbox
+	 * @param alias the alias of the server ftp
+	 * @param id the id of the watcher
+	 * @throws IOException if connexion failed
+	 */
 	public Watcher(Client client, String alias, int id) throws IOException {
 		this.c = client;
 		this.alias = alias;
@@ -44,8 +54,8 @@ public class Watcher extends Thread{
 	/**
 	 * Tell to ManagerRepo to create the repository to watch and register the content in the watching service.
 	 * @throws URISyntaxException
-	 * @throws IOException
-	 * @throws InterruptedException
+	 * @throws IOException if the connexion fails
+	 * @throws InterruptedException if the thread is interrupted
 	 */
 	public void setUp() throws URISyntaxException, IOException, InterruptedException {
 		this.managerRepo.createDirAlias();
@@ -54,9 +64,9 @@ public class Watcher extends Thread{
 	}
 	
 	/**
-	 * Register all direcoties of the local repository in the watching service.
-	 * @param start 
-	 * @throws IOException
+	 * Register all directories of the local repository in the watching service.
+	 * @param start the path to the first repository
+	 * @throws IOException if the connexion fails
 	 */
 	public void registerAllDirectory(Path start) throws IOException {
 		try (Stream<Path> paths = Files.walk(start)) {
@@ -74,8 +84,8 @@ public class Watcher extends Thread{
 	
 	/**
 	 * Register a single directory in the watching service.
-	 * @param dir
-	 * @throws IOException
+	 * @param dir the directory to register
+	 * @throws IOException if the connexion fails
 	 */
 	public void registerSingleDirectory(Path dir) throws IOException {
 		WatchKey key = dir.register(this.watchService, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_DELETE, StandardWatchEventKinds.ENTRY_MODIFY);
@@ -84,9 +94,9 @@ public class Watcher extends Thread{
 	
 	/**
 	 * Montoring the local repository
-	 * @throws InterruptedException
+	 * @throws InterruptedException if the thread is interrupted
 	 * @throws URISyntaxException
-	 * @throws IOException
+	 * @throws IOException if the connexion fails
 	 */
 	public void watch() throws URISyntaxException, IOException, InterruptedException {
 		while (true) {
@@ -106,11 +116,11 @@ public class Watcher extends Thread{
 	 * handle event of a watchkey and trigger action corresponding. 
 	 * ENTRY_CREATE || ENTRY_MODIFY -> create resource 
 	 * ENTRY_DELET -> delete resource
-	 * @param key
-	 * @param dir
-	 * @throws URISyntaxException
-	 * @throws IOException
-	 * @throws InterruptedException
+	 * @param key the WatchKey representing the set of events to process
+	 * @param dir the base directory being watched; used to resolve the full path of the changed resource
+	 * @throws URISyntaxException if the path cannot be converted to a valid URI when interacting with the FTP server
+	 * @throws IOException if the connexion fails
+	 * @throws InterruptedException if the thread is interrupted
 	 */
 	public void handleWatchEvent(WatchKey key, Path dir) throws URISyntaxException, IOException, InterruptedException {
 		for (WatchEvent<?> event : key.pollEvents()) {
@@ -121,18 +131,18 @@ public class Watcher extends Thread{
             	this.createResource(resourceLocalPath, resourceFTPPath);
             }
             else if (kind == StandardWatchEventKinds.ENTRY_DELETE) {
-            	this.deleteResource(resourceLocalPath, resourceFTPPath);
+            	this.deleteResource(resourceFTPPath);
             } 
         }
 	}
 	
 	/**
 	 * Tell to the client to send a request to create a new resource.
-	 * @param path
-	 * @param resourceFTPPath 
-	 * @throws URISyntaxException
-	 * @throws IOException
-	 * @throws InterruptedException
+	 * @param resourceLocalPath the path to the resource in the local repository
+	 * @param resourceFTPPath the path to create the resource in the ftp server
+	 * @throws URISyntaxException if the path cannot be converted to a valid URI when interacting with the FTP server
+	 * @throws IOException if the connexion fails
+	 * @throws InterruptedException if the thread is interrupted
 	 */
 	public void createResource(Path resourceLocalPath, Path resourceFTPPath) throws URISyntaxException, IOException, InterruptedException {
 		if (Files.isDirectory(resourceLocalPath)) {
@@ -143,18 +153,33 @@ public class Watcher extends Thread{
 			this.c.uploadFile(this.alias, this.getStreamSupplierFromPath(resourceLocalPath), resourceFTPPath.toString());
 		}
 	}
-	
-	public void deleteResource(Path resourceLocal, Path resourceFTPPath) throws URISyntaxException, IOException, InterruptedException {
+
+	/**
+	 * Ask the client to send a http request to delete a file in the ftp server
+	 * @param resourceFTPPath the path and name of the file to delete
+	 * @throws URISyntaxException if the path cannot be converted to a valid URI when interacting with the FTP server
+	 * @throws IOException if the connexion fails
+	 * @throws InterruptedException if the thread is interrupted
+	 */
+	public void deleteResource(Path resourceFTPPath) throws URISyntaxException, IOException, InterruptedException {
 		this.c.deleteResource(alias, resourceFTPPath.toString());
 	}
-	
+
+	/**
+	 * Ask the client to send a http request to download a file from the ftp server
+	 * @param remotePath the path and name of the file to be downloaded
+	 * @throws URISyntaxException if the path cannot be converted to a valid URI when interacting with the FTP server
+	 * @throws IOException if the connexion fails
+	 * @throws InterruptedException if the thread is interrupted
+	 */
 	public void download(String remotePath) throws URISyntaxException, IOException, InterruptedException {
 		String filename = this.c.download(this.alias, remotePath);
 		if (filename != null ) {
 			this.managerRepo.moveAndInteractResource(filename);
 		} 
 	}
-	
+
+
 	public Supplier<? extends InputStream> getStreamSupplierFromPath(Path path) {
 		return () -> {
 		    try {
@@ -165,7 +190,10 @@ public class Watcher extends Thread{
 		    }
 		};
 	}
-	
+
+	/**
+	 * Launch the thread
+	 */
 	@Override
 	public void run() {
 		try {
