@@ -138,7 +138,6 @@ public class Watcher extends Thread{
             WatchEvent.Kind<?> kind = event.kind();
             Path resourceLocalPath = dir.resolve((Path) event.context());
             Path resourceFTPPath = this.rootPath.relativize(resourceLocalPath);
-            System.out.println(kind);
             if (kind == StandardWatchEventKinds.ENTRY_CREATE || kind == StandardWatchEventKinds.ENTRY_MODIFY) {
             	this.createResource(resourceLocalPath, resourceFTPPath);
             }
