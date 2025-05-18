@@ -115,25 +115,23 @@ public class Client {
     public void uploadFile(String alias, 
     					   Supplier<? extends InputStream> streamSupplier, 
     					   String remotePath) throws IOException {
-    	remotePath = "./" + URLEncoder.encode(remotePath.replace("\\", "/"), StandardCharsets.UTF_8);
+    	remotePath = remotePath.replace("\\", "/");
+        if (!remotePath.startsWith("./")) remotePath = "./" + remotePath;
     	try (CloseableHttpClient httpClient = HttpClientBuilder.create().build()) {
     		HttpPost request = new HttpPost(this.path + alias + "/upl");
             request.addHeader("passwordFB", this.password);
             request.addHeader("usernameFTP", ftpList.get(alias)[0]);
             request.addHeader("passwordFTP", ftpList.get(alias)[1]);
-            request.addHeader("remoteFilePath", remotePath);
+            request.addHeader("remoteFilePath", this.getEncoededPath(remotePath));
 
             HttpEntity requestEntity = MultipartEntityBuilder.create()
-                    .addBinaryBody("file", streamSupplier.get(), ContentType.DEFAULT_BINARY, remotePath)
+                    .addBinaryBody("file", streamSupplier.get(), ContentType.DEFAULT_BINARY, this.getEncoededPath(remotePath))
                     .build();
             request.setEntity(requestEntity);
             try(@SuppressWarnings("deprecation")
 			CloseableHttpResponse response = httpClient.execute(request)) {
             	if (response.getCode() == 200) {
             		System.out.println(response.getCode() + ". File uploaded succesfully");
-            	}
-            	else {
-            		System.out.println(response.getCode() + ". Failed to upload file");
             	}
             }
     	}
@@ -150,12 +148,7 @@ public class Client {
     public void download(String alias, 
     					   String remotePath,
                          Path targetPath) throws URISyntaxException, IOException, InterruptedException {
-        String[] segments = remotePath.split("/");
-        String encodedPath = Arrays.stream(segments)
-                .map(segment -> URLEncoder.encode(segment, StandardCharsets.UTF_8))
-                .collect(Collectors.joining("/"));
-
-        URI uri = new URI(this.path + alias + "/dl/" + encodedPath);
+        URI uri = new URI(this.path + alias + "/dl/" + this.getEncoededPath(remotePath));
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(uri)
@@ -194,9 +187,6 @@ public class Client {
     	if (response.statusCode() == 200) {
     		System.out.println(response.statusCode() + ". Directory created succesfully: " + dir);
     	}
-    	else {
-    		System.out.println(response.statusCode() + ". Failed to creat directory : " + dir);
-    	}
     }
     
     
@@ -212,19 +202,27 @@ public class Client {
 
         this.mkdir(alias,"deleted");
         String fixedPath = path.replace("\\", "/");
+        
+        String newPathHeader = "deleted/" + fixedPath.substring(fixedPath.lastIndexOf('/') + 1);
+
     	HttpRequest request = HttpRequest.newBuilder()
-    			.uri(new URI(this.path + alias + "/rena/" + URLEncoder.encode(fixedPath, StandardCharsets.UTF_8)))
+    			.uri(new URI(this.path + alias + "/rena/" + this.getEncoededPath(fixedPath)))
     			.header("passwordFB", this.password)
                 .header("usernameFTP", ftpList.get(alias)[0])
                 .header("passwordFTP", ftpList.get(alias)[1])
-                .header("newPath",URLEncoder.encode("deleted/"+fixedPath.split("/")[fixedPath.split("/").length-1],StandardCharsets.UTF_8))
+                .header("newPath",newPathHeader)
                 .method("PATCH", HttpRequest.BodyPublishers.noBody())
                 .build();
     	HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
     	if (response.statusCode() == 200) {
     		System.out.println(response.statusCode() + ". Resource deleted succesfully: " + path);
     	}
-    	else System.out.println(response.statusCode() + ". Failed to delet resource: " + path);
+    }
+    
+    public String getEncoededPath(String path) {
+    	return Arrays.stream(path.split("/"))
+                .map(s -> URLEncoder.encode(s, StandardCharsets.UTF_8))
+                .collect(Collectors.joining("/"));
     }
 
     

@@ -43,5 +43,5 @@ le fichier **config.csv** contient respectivement l'alias, le nom d'utilisateur 
 
 ![](./FlopBox-agent/docs/images/diagram_class.svg)
 
+## Démonstration 
 
-mvn clean package; java -jar .\target\Agent-jar-with-dependencies.jar http://localhost:8080 bob 1234 config.csv
