@@ -441,6 +441,7 @@ public class FTPService {
 	public boolean rename(String alias, FTPRequestModel user, String fromPath, String toPath) throws IOException, SQLException {
 		FTPClient ftpClient = this.getFTPConnection(alias, user.getUsername(), user.getUsernameFTP(), user.getPasswordFTP());
 		try {
+			ftpClient.deleteFile(toPath);
 			return ftpClient.rename(fromPath, toPath);
 		} finally {
 			ftpClient.logout();
