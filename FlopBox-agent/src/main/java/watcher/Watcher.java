@@ -53,6 +53,7 @@ public class Watcher extends Thread{
 		this.rootPath = Paths.get("data", alias);
 		this.watchService = FileSystems.getDefault().newWatchService();
 		this.keyDirMap = new HashMap<>();
+		this.remoteFilesData = new HashMap<>();
 		this.id = id;
 		this.createDirAlias();
 	}
@@ -89,7 +90,6 @@ public class Watcher extends Thread{
 					System.out.println("IOException for : " + path + "\n" + e.getMessage());
 				}
 			});
-			System.out.println("Watcher for : " + this.alias + " is ready");
 		}
 	}
 	
