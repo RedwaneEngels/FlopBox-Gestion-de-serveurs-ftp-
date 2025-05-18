@@ -10,12 +10,6 @@ public class FileMetadata {
     private String lastModified;
 
     public FileMetadata() {}
-    
-    public FileMetadata(String path, long size, String lastModified) {
-    	this.path = path;
-    	this.size = size;
-    	this.lastModified = lastModified;
-    }
 
 	/**
 	 * @return the path
