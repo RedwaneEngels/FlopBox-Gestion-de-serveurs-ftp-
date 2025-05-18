@@ -5,14 +5,21 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import org.apache.hc.client5.http.classic.methods.HttpPost;
 import org.apache.hc.client5.http.entity.mime.MultipartEntityBuilder;
@@ -70,7 +77,7 @@ public class Client {
      * Create a watcher for each server ftp on the ftpList
      * @throws IOException if connexion failed
      */
-    public void copyFTP() throws IOException {
+    public void initWatchers() throws IOException {
     	int id = 0;
         for(Entry<String, String[]> alias : ftpList.entrySet()){
         	Watcher w = new Watcher(this, alias.getKey(), id++);
@@ -133,7 +140,12 @@ public class Client {
             request.setEntity(requestEntity);
             try(@SuppressWarnings("deprecation")
 			CloseableHttpResponse response = httpClient.execute(request)) {
-            	 System.out.println(response.getCode());
+            	if (response.getCode() == 200) {
+            		System.out.println(response.getCode() + ". File uploaded succesfully");
+            	}
+            	else {
+            		System.out.println(response.getCode() + ". Failed to upload file");
+            	}
             }
     	}
     }
@@ -146,10 +158,11 @@ public class Client {
      * @throws IOException if connexion fail
      * @throws InterruptedException if the thread is interrupted
      */
-    public String download(String alias, 
-    					   String path) throws URISyntaxException, IOException, InterruptedException {
+    public void download(String alias, 
+    					   String remotePath,
+    					   Path targetPath) throws URISyntaxException, IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(new URI(this.path + alias + "/dl" + path))
+                .uri(new URI(this.path + alias + "/dl/" + this.getEncoededPath(remotePath)))
                 .header("passwordFB", this.password)
                 .header("usernameFTP", ftpList.get(alias)[0])
                 .header("passwordFTP", ftpList.get(alias)[1])
@@ -157,31 +170,21 @@ public class Client {
                 .build();
         HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
         if (response.statusCode() == 200) {
-            String contentDisposition = response.headers().firstValue("Content-Disposition").orElse("");
-            String filename = null;
-            if (contentDisposition.contains("filename=")) {
-                filename = contentDisposition.split("filename=\"")[1].split("\"")[0];
-            }
-            if (filename == null) {
-            	if (path.equals("/%2F")) filename = ".zip";
-            	else filename = path.substring(path.lastIndexOf("/") + 1);
-            }
-            System.out.println("File downloaded successfully: " + filename);
-            return filename;
+            Files.createDirectories(targetPath.getParent());
+            Files.copy(response.body(), targetPath, StandardCopyOption.REPLACE_EXISTING);
+            System.out.println(response.statusCode() + ". File downloaded successfully: " + remotePath);
         } else {
-            System.out.println("Failed to download file. Status code: " + response.statusCode());
-            System.out.println("Response body: " + response.body());
-            return null;
+            System.out.println(response.statusCode() + ". Failed to download file. Status code: " + response.statusCode());
         }
     }
-
+    
     /**
-     * Send a http request to the flopbox proxy to  create an empty directory dir in the alias ftp server
-     * @param alias the ftop server where to create the directory
-     * @param dir the path and name of the directory to create in the ftp server
+     * Send a http request to create a repository. 
+     * @param alias
+     * @param dir
      * @throws URISyntaxException
-     * @throws IOException if the connexion fails
-     * @throws InterruptedException if the thread is interrupted
+     * @throws IOException
+     * @throws InterruptedException
      */
     public void mkdir(String alias, String dir) throws URISyntaxException, IOException, InterruptedException {
     	HttpRequest request = HttpRequest.newBuilder()
@@ -193,7 +196,10 @@ public class Client {
                 .build();
     	HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
     	if (response.statusCode() == 200) {
-    		System.out.println("Directory created succesfully: " + dir);
+    		System.out.println(response.statusCode() + ". Directory created succesfully: " + dir);
+    	}
+    	else {
+    		System.out.println(response.statusCode() + ". Failed to creat directory : " + dir);
     	}
     }
 
@@ -215,16 +221,25 @@ public class Client {
                 .build();
     	HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
     	if (response.statusCode() == 200) {
-    		System.out.println("Resource deleted succesfully: " + path);
+    		System.out.println(response.statusCode() + ". Resource deleted succesfully: " + path);
     	}
+    	else System.out.println(response.statusCode() + ". Failed to delet resource: " + path);
     }
+
+
+	public String getEncoededPath(String path) {
+		return Arrays.stream(path.split("/"))
+	            .map(s -> URLEncoder.encode(s, StandardCharsets.UTF_8))
+	            .collect(Collectors.joining("/"));
+	}
+
 
     /**
      * Start the client
      * @throws IOException if the connexion fails
      */
     public void run() throws IOException {
-    	this.copyFTP();
+    	this.initWatchers();
     	while (true) {
     		
     	}
