@@ -133,9 +133,10 @@ class FTPServiceTest {
     @Test
     void testDownloadSingleFile() throws IOException {
         FTPClient ftpClient = mock(FTPClient.class);
-        when(ftpClient.retrieveFile(anyString(), any())).thenReturn(true);
+        InputStream inputStream = new ByteArrayInputStream("data".getBytes());
+        when(ftpClient.retrieveFileStream(anyString())).thenReturn(inputStream);
         when(ftpClient.changeWorkingDirectory(anyString())).thenReturn(true);
-        assertTrue(this.us.downloadSingleFile("local.txt", "/remote/file.txt", ftpClient));
+        assertEquals(this.us.downloadSingleFile("local.txt", ftpClient), inputStream);
     }
 
     @Test

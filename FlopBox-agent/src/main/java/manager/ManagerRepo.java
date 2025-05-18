@@ -68,6 +68,17 @@ public class ManagerRepo {
     }
     
     /**
+     * Create parent directory of a file and move this file in the alias repository
+     * @param File
+     * @throws IOException 
+     */
+    public void createParentDirectoriesAndMoveFile(Path targetPath, String File) throws IOException {
+    	Files.createDirectories(targetPath.getParent());
+//    	Files.move(src, dst, StandardCopyOption.REPLACE_EXISTING);
+    	
+    }
+    
+    /**
      * unzip a resource in the pathResource.
      * @param pathResource the resource to unzip
      * @throws IOException if the connexion failed

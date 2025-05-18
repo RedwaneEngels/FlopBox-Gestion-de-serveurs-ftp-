@@ -1,7 +1,8 @@
 package com.example.flopbox.service;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.sql.SQLException;
@@ -88,10 +89,10 @@ public class FTPService {
 	 * @throws SQLException
 	 * @throws IOException
 	 */
-	public StringBuilder getFTPTree(String alias, String  username, String usernameFTP, String passwordFTP) throws SQLException, IOException {
+	public StringBuilder getFTPTree(String alias, String  username, String usernameFTP, String passwordFTP,String root) throws SQLException, IOException {
 		FTPClient ftpClient = this.getFTPConnection(alias, username, usernameFTP, passwordFTP);
 		StringBuilder treeStructure = new StringBuilder();
-		this.createTreeStructure(ftpClient, "/", 0, treeStructure, new ArrayList<>());
+		this.createTreeStructure(ftpClient, root, 0, treeStructure, new ArrayList<>());
 		ftpClient.logout();
 		ftpClient.disconnect();
 		return treeStructure;
@@ -106,25 +107,29 @@ public class FTPService {
 	 * @throws IOException
 	 * @throws SQLException
 	 */
-	public boolean download(String alias, FTPRequestModel user, String remotePath) throws IOException, SQLException {
+	public InputStream downloadStream(String alias, FTPRequestModel user, String remotePath) throws IOException, SQLException {
 		FTPClient ftpClient = this.getFTPConnection(alias, user.getUsername(), user.getUsernameFTP(), user.getPasswordFTP());
 		FTPFile[] files = ftpClient.listFiles(remotePath);
 		try {
 			if ( !ftpClient.changeWorkingDirectory(remotePath) ) {
 				if (files.length == 1 && files[0].isFile()) {
-					return this.downloadSingleFile(this.getDownloadFolderPath() + this.getLastPathSegment(remotePath)
-					, remotePath, ftpClient);
+					return this.downloadSingleFile(remotePath, ftpClient);
 				}
 				else {
-					return false;
+					throw new IOException("Failed : Invalid file or directory");
 				}
 			}
 			else {
 				ftpClient.changeToParentDirectory();
 			}
-				try(FileOutputStream fos = new FileOutputStream(this.getDownloadFolderPath() + remotePath + ".zip");
-						ZipOutputStream zipOut = new ZipOutputStream(fos)) {
-					return this.downloadDirectoryToZip(ftpClient, "", remotePath, zipOut);	
+				try(ByteArrayOutputStream baos = new ByteArrayOutputStream();
+						ZipOutputStream zipOut = new ZipOutputStream(baos)) {
+					if (this.downloadDirectoryToZip(ftpClient, "", remotePath, zipOut)) {
+						byte[] zipBytes = baos.toByteArray();
+			            return new ByteArrayInputStream(zipBytes);
+			        } else {
+			            throw new IOException("Failed to zip directory");
+			        }
 				}
 			
 		} finally {
@@ -146,7 +151,6 @@ public class FTPService {
 		FTPFile[] files = ftpClient.listFiles(remotePath);
 		
 		for (FTPFile file : files) {
-			
 			String remoteFilePath = remotePath + "/" + file.getName();
 			String localFilePath = localPath + File.separator + file.getName();
 			if (file.isDirectory()) {
@@ -171,21 +175,12 @@ public class FTPService {
 	 * @return
 	 * @throws IOException
 	 */
-	public boolean downloadSingleFile(String localFilePath, String remoteFilePath, FTPClient ftpClient) throws IOException {
-		String back = "";
-		String[] remoteFilePathList = remoteFilePath.split("[/\\\\]+");
-		for (int i = 0; i < remoteFilePathList.length - 1; i++) {
-			if (!ftpClient.changeWorkingDirectory(remoteFilePathList[i])) {
-				back = back + "../";
-				return false;
-			}
-		}
-		try(FileOutputStream outputStream = new FileOutputStream(localFilePath)) {
-			ftpClient.setFileType(FTP.BINARY_FILE_TYPE);
-		    return ftpClient.retrieveFile(this.getLastPathSegment(remoteFilePath), outputStream);
-		} finally {
-			ftpClient.changeWorkingDirectory(back);
-		}
+	public InputStream downloadSingleFile(String remotePath, FTPClient ftpClient) throws IOException {
+		InputStream inputStream = ftpClient.retrieveFileStream(remotePath);
+		if (inputStream == null) {
+	        throw new IOException("Failed to retrieve the file: " + remotePath);
+	    }
+	    return inputStream; 
 	}
 	
 	/**
@@ -224,8 +219,9 @@ public class FTPService {
 	public boolean uploadFile(String alias, FTPRequestModel user, InputStream fileInputStream, String remotePath) throws IOException, SQLException {
 		FTPClient ftpClient = this.getFTPConnection(alias, user.getUsername(), user.getUsernameFTP(), user.getPasswordFTP());
 		try {
-			String remoteDirectory = (remotePath != null) ? remotePath.substring(0, remotePath.lastIndexOf('/')) : null ;
-			if (remoteDirectory == null && !ftpClient.changeWorkingDirectory(remoteDirectory)) {
+			System.out.println(remotePath);
+			String remoteDirectory = (remotePath != null && remotePath.contains("/")) ? remotePath.substring(0, remotePath.lastIndexOf('/')) : null ;
+			if (remoteDirectory != null && !ftpClient.changeWorkingDirectory(remoteDirectory)) {
 				ftpClient.makeDirectory(remoteDirectory); 
 	            ftpClient.changeWorkingDirectory(remoteDirectory);
 			}
@@ -431,6 +427,27 @@ public class FTPService {
 	        }
 	    }
 	}
+
+	/**
+	 * Rename a file or directory on the FTP server.
+	 * @param alias The alias of the FTP server in the DB
+	 * @param user The user credentials (username, FTP username, FTP password)
+	 * @param fromPath The current path of the file/directory
+	 * @param toPath The new path (or name) of the file/directory
+	 * @return true if rename was successful, false otherwise
+	 * @throws IOException
+	 * @throws SQLException
+	 */
+	public boolean rename(String alias, FTPRequestModel user, String fromPath, String toPath) throws IOException, SQLException {
+		FTPClient ftpClient = this.getFTPConnection(alias, user.getUsername(), user.getUsernameFTP(), user.getPasswordFTP());
+		try {
+			return ftpClient.rename(fromPath, toPath);
+		} finally {
+			ftpClient.logout();
+			ftpClient.disconnect();
+		}
+	}
+
 
 }
 
