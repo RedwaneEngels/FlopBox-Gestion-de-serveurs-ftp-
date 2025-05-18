@@ -66,7 +66,7 @@ public class Client {
      * @throws IOException
      * @throws InterruptedException
      */
-    public void copyFTP() throws IOException {
+    public void initWatchers() throws IOException {
     	int id = 0;
         for(Entry<String, String[]> alias : ftpList.entrySet()){
         	Watcher w = new Watcher(this, alias.getKey(), id++);
@@ -85,32 +85,9 @@ public class Client {
     	w.join();
     	this.watchers.remove(id);
     }
-
-//    public List<Map<String, Object>> getContentMainDirectory(String alias, String username, String password)throws URISyntaxException, IOException, InterruptedException{
-//        HttpRequest request = HttpRequest.newBuilder()
-//                .uri(new URI(this.path + alias + "/content"))
-//                .header("passwordFB", this.password)
-//                .header("usernameFTP", username)
-//                .header("passwordFTP", password)
-//                .GET()
-//                .build();
-//        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-//        ObjectMapper objectMapper = new ObjectMapper();
-//        List<Map<String, Object>> fileList = objectMapper.readValue(response.body(),
-//                objectMapper.getTypeFactory().constructCollectionType(List.class, Map.class));
-//        return fileList;
-//    }
-//
-//    public void downloadServerContent(String alias, String username,String password) throws URISyntaxException, IOException, InterruptedException {
-//        List<Map<String, Object>> files = getContentMainDirectory(alias,username,password);
-//
-//        for(Map<String,Object> file : files){
-//            downloadFile(alias, (String) file.get("name"));
-//        }
-//    }
     
     /**
-     * Get the file list with meta of a ftp server 
+     * Send a http request to get the file list with meta of a ftp server 
      * @param alias
      * @return
      * @throws IOException
@@ -128,7 +105,13 @@ public class Client {
         return mapper.readValue(response.body(), new TypeReference<>() {});
     }
 
-
+    /**
+     * Send a http request to upload a file
+     * @param alias
+     * @param streamSupplier
+     * @param remotePath
+     * @throws IOException
+     */
     public void uploadFile(String alias, 
     					   Supplier<? extends InputStream> streamSupplier, 
     					   String remotePath) throws IOException {
@@ -146,7 +129,12 @@ public class Client {
             request.setEntity(requestEntity);
             try(@SuppressWarnings("deprecation")
 			CloseableHttpResponse response = httpClient.execute(request)) {
-            	 System.out.println(response.getCode());
+            	if (response.getCode() == 200) {
+            		System.out.println(response.getCode() + ". File uploaded succesfully");
+            	}
+            	else {
+            		System.out.println(response.getCode() + ". Failed to upload file");
+            	}
             }
     	}
     }
@@ -180,12 +168,20 @@ public class Client {
         if (response.statusCode() == 200) {
             Files.createDirectories(targetPath.getParent());
             Files.copy(response.body(), targetPath, StandardCopyOption.REPLACE_EXISTING);
-            System.out.println("File downloaded successfully: " + remotePath);
+            System.out.println(response.statusCode() + ". File downloaded successfully: " + remotePath);
         } else {
-            System.out.println("Failed to download file. Status code: " + response.statusCode());
+            System.out.println(response.statusCode() + ". Failed to download file. Status code: " + response.statusCode());
         }
     }
     
+    /**
+     * Send a http request to create a repository. 
+     * @param alias
+     * @param dir
+     * @throws URISyntaxException
+     * @throws IOException
+     * @throws InterruptedException
+     */
     public void mkdir(String alias, String dir) throws URISyntaxException, IOException, InterruptedException {
     	HttpRequest request = HttpRequest.newBuilder()
                 .uri(new URI(this.path + alias + "/mkdir/" +URLEncoder.encode(dir.replace("\\", "/"), StandardCharsets.UTF_8)))
@@ -196,10 +192,22 @@ public class Client {
                 .build();
     	HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
     	if (response.statusCode() == 200) {
-    		System.out.println("Directory created succesfully: " + dir);
+    		System.out.println(response.statusCode() + ". Directory created succesfully: " + dir);
+    	}
+    	else {
+    		System.out.println(response.statusCode() + ". Failed to creat directory : " + dir);
     	}
     }
     
+    
+    /**
+     * Send a request to delete a resource 
+     * @param alias
+     * @param path
+     * @throws URISyntaxException
+     * @throws IOException
+     * @throws InterruptedException
+     */
     public void deleteResource(String alias, String path) throws URISyntaxException, IOException, InterruptedException {
 
         this.mkdir(alias,"deleted");
@@ -214,13 +222,14 @@ public class Client {
                 .build();
     	HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
     	if (response.statusCode() == 200) {
-    		System.out.println("Resource deleted succesfully: " + path);
+    		System.out.println(response.statusCode() + ". Resource deleted succesfully: " + path);
     	}
+    	else System.out.println(response.statusCode() + ". Failed to delet resource: " + path);
     }
 
     
     public void run() throws IOException {
-    	this.copyFTP();
+    	this.initWatchers();
     	while (true) {
     		
     	}

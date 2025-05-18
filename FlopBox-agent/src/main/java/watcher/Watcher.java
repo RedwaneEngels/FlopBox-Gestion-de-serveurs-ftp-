@@ -1,12 +1,11 @@
 package watcher;
 
+import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URISyntaxException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,7 +25,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import client.Client;
-import manager.ManagerRepo;
 import model.FileMetadata;
 
 public class Watcher extends Thread{
@@ -36,7 +34,6 @@ public class Watcher extends Thread{
 	private final Path rootPath;
 	private final WatchService watchService; 
 	private final int id;
-	private final ManagerRepo managerRepo;
 	// Dictonary of the path and data of the file corresponding to the path.
 	private Map<String, FileMetadata> remoteFilesData;
 	private Map<WatchKey, Path> keyDirMap; 
@@ -49,9 +46,25 @@ public class Watcher extends Thread{
 		this.keyDirMap = new HashMap<>();
 		this.remoteFilesData = new HashMap<>();
 		this.id = id;
-		this.managerRepo = new ManagerRepo(this.alias);
-		this.managerRepo.createDirAlias();
+		this.createDirAlias();
 	}
+	
+    /**
+     * Create or replace existing a directory in the data directory for the alias
+     * @param alias
+     */
+    public void createDirAlias() {
+    	File dir = new File("data/" + this.alias);
+    	if (dir.mkdirs()) {
+    	    System.out.println("directory " + this.alias + " created");
+    	} else {
+    	    if (dir.exists()) {
+    	        System.out.println("the directory " + this.alias + " already exists");
+    	    } else {
+    	        System.out.println("Error :  creation of the directory " + this.alias);
+    	    }
+    	}
+    }
 	
 	/**
 	 * Register all direcoties of the local repository in the watching service.
@@ -120,7 +133,7 @@ public class Watcher extends Thread{
             	this.createResource(resourceLocalPath, resourceFTPPath);
             }
             else if (kind == StandardWatchEventKinds.ENTRY_DELETE) {
-            	this.deleteResource(resourceLocalPath, resourceFTPPath);
+            	this.deleteResource(resourceFTPPath);
             } 
         }
 	}
@@ -143,7 +156,15 @@ public class Watcher extends Thread{
 		}
 	}
 	
-	public void deleteResource(Path resourceLocal, Path resourceFTPPath) throws URISyntaxException, IOException, InterruptedException {
+	/**
+	 * Tell to client to send a request to delete a new resource. 
+	 * @param resourceLocal
+	 * @param resourceFTPPath
+	 * @throws URISyntaxException
+	 * @throws IOException
+	 * @throws InterruptedException
+	 */
+	public void deleteResource(Path resourceFTPPath) throws URISyntaxException, IOException, InterruptedException {
 		this.c.deleteResource(alias, resourceFTPPath.toString());
 	}
 	
