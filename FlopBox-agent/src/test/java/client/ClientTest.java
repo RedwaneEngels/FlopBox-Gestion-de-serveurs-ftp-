@@ -131,7 +131,7 @@ class ClientTest {
 	
 	@SuppressWarnings("deprecation")
     @Test
-    void buildsRequestWithMultipartAndHeaders() throws Exception {
+    void testUpload() throws Exception {
 		CloseableHttpClient  mockClient = mock(CloseableHttpClient.class);
 		CloseableHttpResponse  mockResp   = mock(CloseableHttpResponse.class);
         when(mockResp.getCode()).thenReturn(200);

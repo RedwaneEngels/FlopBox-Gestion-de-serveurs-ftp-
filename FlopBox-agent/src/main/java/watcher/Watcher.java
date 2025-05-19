@@ -59,6 +59,34 @@ public class Watcher extends Thread{
 	}
 	
     /**
+	 * @return the rootPath
+	 */
+	public Path getRootPath() {
+		return rootPath;
+	}
+
+	/**
+	 * @return the keyDirMap
+	 */
+	public Map<WatchKey, Path> getKeyDirMap() {
+		return keyDirMap;
+	}
+
+	/**
+	 * @return the remoteFilesData
+	 */
+	public Map<String, FileMetadata> getRemoteFilesData() {
+		return remoteFilesData;
+	}
+
+	/**
+	 * @param remoteFilesData the remoteFilesData to set
+	 */
+	public void setRemoteFilesData(Map<String, FileMetadata> remoteFilesData) {
+		this.remoteFilesData = remoteFilesData;
+	}
+
+	/**
      * Create or replace existing a directory in the data directory for the alias
      * @param alias
      */
