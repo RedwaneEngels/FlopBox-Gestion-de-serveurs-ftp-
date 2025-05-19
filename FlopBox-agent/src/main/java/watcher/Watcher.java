@@ -263,7 +263,7 @@ public class Watcher extends Thread{
 					e.printStackTrace();
 				}
 			};
-			scheduler.scheduleAtFixedRate(task, 0, 30, TimeUnit.SECONDS);
+			scheduler.scheduleAtFixedRate(task, 0, 10, TimeUnit.SECONDS);
 			this.watch();
 			this.c.removeWatcher(this.id);
 		} catch (URISyntaxException | IOException | InterruptedException e) {
