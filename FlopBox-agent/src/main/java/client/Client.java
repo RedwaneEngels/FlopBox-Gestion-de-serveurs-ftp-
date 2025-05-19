@@ -228,36 +228,6 @@ public class Client {
     	}
     }
     
-    /**
-     * Send a http request to the flopbox proxy to delete a file/directory from the alias server ftp
-     * @param alias the server ftp where to delete a resource
-     * @param path the path to where the resource is placed
-     * @throws URISyntaxException
-     * @throws IOException the connexion failed
-     * @throws InterruptedException if the thread is interrupted
-     */
-    public void renameResource(String alias, String path) throws URISyntaxException, IOException, InterruptedException {
-
-        this.mkdir(alias,"deleted");
-        String fixedPath = path.replace("\\", "/");
-        
-        String newPathHeader = "deleted/" + fixedPath.substring(fixedPath.lastIndexOf('/') + 1);
-        System.out.println(this.getEncoededPath(fixedPath));
-
-    	HttpRequest request = HttpRequest.newBuilder()
-    			.uri(new URI(this.path + alias + "/rena/" + this.getEncoededPath(fixedPath)))
-    			.header("passwordFB", this.password)
-                .header("usernameFTP", ftpList.get(alias)[0])
-                .header("passwordFTP", ftpList.get(alias)[1])
-                .header("newPath",newPathHeader)
-                .method("PATCH", HttpRequest.BodyPublishers.noBody())
-                .build();
-    	HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
-    	if (response.statusCode() == 200) {
-    		System.out.println(response.statusCode() + ". Resource deleted succesfully: " + path);
-    	}
-    }
-
 
 	public String getEncoededPath(String path) {
 		return Arrays.stream(path.split("/"))
